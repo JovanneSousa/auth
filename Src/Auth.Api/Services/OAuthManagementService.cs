@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Interfaces;
 using Microsoft.IdentityModel.Tokens;
@@ -23,8 +24,8 @@ public sealed class OAuthManagementService(
         if (string.IsNullOrWhiteSpace(normalizedResource))
             return;
 
-        var scopeName = $"{normalizedResource.ToLowerInvariant()}.api";
-        if (await scopeManager.FindByNameAsync(scopeName, ct) is not null)
+        var scopeName = ToScopeName(normalizedResource);
+        if (string.IsNullOrWhiteSpace(scopeName) || await scopeManager.FindByNameAsync(scopeName, ct) is not null)
             return;
 
         await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
@@ -41,7 +42,10 @@ public sealed class OAuthManagementService(
         if (string.IsNullOrWhiteSpace(normalizedResource) || normalizedResource == "AUTH")
             return;
 
-        var scopeName = $"{normalizedResource.ToLowerInvariant()}.api";
+        var scopeName = ToScopeName(normalizedResource);
+        if (string.IsNullOrWhiteSpace(scopeName))
+            return;
+
         var scope = await scopeManager.FindByNameAsync(scopeName, ct);
         if (scope is not null)
             await scopeManager.DeleteAsync(scope, ct);
@@ -392,4 +396,10 @@ public sealed class OAuthManagementService(
 
     private static string NormalizeResource(string name) =>
         name.Trim().TrimEnd(':').ToUpperInvariant();
+
+    private static string ToScopeName(string normalizedResource)
+    {
+        var slug = Regex.Replace(normalizedResource.ToLowerInvariant(), @"[^a-z0-9._-]+", "-").Trim('-');
+        return string.IsNullOrWhiteSpace(slug) ? string.Empty : $"{slug}.api";
+    }
 }
