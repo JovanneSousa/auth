@@ -130,6 +130,7 @@ public static class OpenIddictConfig
         });
 
         builder.Services.AddHostedService<OpenIddictSeedHostedService>();
+        builder.Services.AddHostedService<OAuthCertificateHealthHostedService>();
 
         return builder;
     }
