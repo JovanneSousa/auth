@@ -1,0 +1,25 @@
+@page "/authentication/{action}"
+@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+
+<RemoteAuthenticatorView Action="@Action">
+    <LoggingIn>
+        <div class="auth-center">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    </LoggingIn>
+    <CompletingLoggingIn>
+        <div class="auth-center">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    </CompletingLoggingIn>
+    <LogOut>
+        <div class="auth-center">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    </LogOut>
+</RemoteAuthenticatorView>
+
+@code {
+    [Parameter]
+    public string Action { get; set; }
+}

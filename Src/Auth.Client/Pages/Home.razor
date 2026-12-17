@@ -1,6 +1,6 @@
 ﻿@page "/"
+@attribute [Authorize]
 
-@inject IAuthStateService AuthState
 @inject NavigationManager Navigation
 
 <PageTitle>Início - Auth Manager</PageTitle>
@@ -9,12 +9,12 @@
     <MudStack Spacing="1">
         <MudText Typo="Typo.h5" HtmlTag="h1">Console de controle de acesso</MudText>
         <MudText Typo="Typo.body2" Color="Color.Secondary">
-            Gerencie usuários, sistemas, perfis e permissões (<span class="auth-mono">SISTEMA:ACAO</span>) que protegem suas APIs.
+            Gerencie usuários, sistemas, aplicações OAuth 2.0/OIDC, perfis e permissões (<span class="auth-mono">SISTEMA:ACAO</span>) que protegem suas APIs.
         </MudText>
     </MudStack>
 
     <MudGrid Spacing="3">
-        <MudItem xs="12" sm="6">
+        <MudItem xs="12" sm="4">
             <MudPaper Outlined="true" Class="pa-4 auth-card-hover" Style="cursor:pointer; height:100%;"
                       @onclick='() => Navigation.NavigateTo("usuarios")'>
                 <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
@@ -26,22 +26,40 @@
                 </MudStack>
             </MudPaper>
         </MudItem>
-        <MudItem xs="12" sm="6">
+        <MudItem xs="12" sm="4">
             <MudPaper Outlined="true" Class="pa-4 auth-card-hover" Style="cursor:pointer; height:100%;"
                       @onclick='() => Navigation.NavigateTo("sistemas")'>
                 <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
                     <MudAvatar Color="Color.Tertiary" Variant="Variant.Outlined"><MudIcon Icon="@Icons.Material.Outlined.Apps" /></MudAvatar>
                     <div>
                         <MudText Typo="Typo.subtitle1">Sistemas</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">Configure aplicações, perfis (roles) e claims de permissão.</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Configure API Resources, perfis (roles) e claims de permissão.</MudText>
+                    </div>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Outlined="true" Class="pa-4 auth-card-hover" Style="cursor:pointer; height:100%;"
+                      @onclick='() => Navigation.NavigateTo("oauth-clients")'>
+                <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
+                    <MudAvatar Color="Color.Secondary" Variant="Variant.Outlined"><MudIcon Icon="@Icons.Material.Outlined.VpnKey" /></MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.subtitle1">Aplicações OAuth2</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Gerencie clients, Redirect URIs, scopes e segredos OIDC.</MudText>
                     </div>
                 </MudStack>
             </MudPaper>
         </MudItem>
     </MudGrid>
 
-    <MudPaper Outlined="true" Class="pa-4">
-        <MudText Typo="Typo.overline" Color="Color.Secondary">Sessão atual</MudText>
-        <MudText Typo="Typo.body1">@AuthState.UserEmail</MudText>
-    </MudPaper>
+    <AuthorizeView>
+        <Authorized>
+            <MudPaper Outlined="true" Class="pa-4">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Sessão atual (OIDC)</MudText>
+                <MudText Typo="Typo.body1">
+                    @(context.User.FindFirst("email")?.Value ?? context.User.Identity?.Name ?? context.User.FindFirst("sub")?.Value)
+                </MudText>
+            </MudPaper>
+        </Authorized>
+    </AuthorizeView>
 </MudStack>
