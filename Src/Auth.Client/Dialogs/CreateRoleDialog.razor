@@ -12,6 +12,10 @@
         <MudTextField @bind-Value="Model.Name"
                       Label="Nome do perfil" Variant="Variant.Outlined" HelperText="Ex.: Administrador, Leitor" Required="true"
                       RequiredError="O nome é obrigatório" />
+
+        <MudSwitch @bind-Value="Model.AllowSelfRegistration"
+                   Label="Permitir auto-registro público"
+                   Color="Color.Primary" />
     </MudStack></DialogContent>
 
     <DialogActions>
@@ -66,6 +70,7 @@
                 Id = role.Id,
                 Name = role.Name,
                 SystemId = role.SystemId,
+                AllowSelfRegistration = role.AllowSelfRegistration,
                 Claims = new(),
             };
 
