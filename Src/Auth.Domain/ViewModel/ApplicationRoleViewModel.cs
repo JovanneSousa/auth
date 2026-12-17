@@ -6,6 +6,7 @@ namespace Auth.Domain.ViewModel
         public required string Id { get; set; }
         public required string Name { get; set; }
         public required string SystemId { get; set; }
+        public bool AllowSelfRegistration { get; set; }
         public required List<ApplicationClaimViewModel> Claims { get; set; }
     }
 }
