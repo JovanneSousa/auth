@@ -3,7 +3,6 @@ using Auth.Api.Configuration;
 using Auth.Infra.Data;
 using Auth.Infra.Identity;
 using Jovanne.Jwks;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,14 +32,7 @@ builder.Services
         ApplicationDbContext>
         (builder.Configuration, allowHttpJwks);
 
-builder.Services.PostConfigureAll<JwtBearerOptions>(options =>
-{
-    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-    options.TokenValidationParameters.ValidateIssuer = true;
-    options.TokenValidationParameters.ValidIssuer = configuredIssuer;
-    options.TokenValidationParameters.ValidateAudience = true;
-    options.TokenValidationParameters.ValidAudience = "AUTH";
-});
+builder.AddOpenIddictConfig(configuredIssuer);
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

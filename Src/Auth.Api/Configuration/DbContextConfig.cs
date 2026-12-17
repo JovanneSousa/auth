@@ -23,6 +23,8 @@ public static class DbContextConfig
                     errorCodesToAdd: new[] { "57P03" }
                     );
             });
+
+            o.UseOpenIddict();
         });
 
         return builder;

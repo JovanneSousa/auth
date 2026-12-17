@@ -12,6 +12,9 @@ namespace Auth.Api.Configuration
 
             builder.Services.Configure<FrontEndSettings>(
                 builder.Configuration.GetSection("FrontEndSettings"));
+
+            builder.Services.Configure<OAuthSettings>(
+                builder.Configuration.GetSection("OAuthSettings"));
             return builder;
         }
     }
