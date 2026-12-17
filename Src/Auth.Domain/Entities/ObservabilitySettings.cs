@@ -10,7 +10,7 @@ public sealed class ObservabilitySettings
     /// <summary>
     /// Nome lógico do serviço usado como label de baixa cardinalidade (app).
     /// </summary>
-    public string ServiceName { get; set; } = "auth-api";
+    public string ServiceName { get; set; } = "identix-api";
 
     /// <summary>
     /// Nível mínimo padrão de log (Debug, Information, Warning, Error, Fatal).

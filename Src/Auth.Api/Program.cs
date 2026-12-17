@@ -97,13 +97,13 @@ var startupLogger = app.Services.GetRequiredService<IAppLogger<Program>>();
 try
 {
     startupLogger.LogInformation(
-        "Iniciando Auth-API no ambiente {Environment}",
+        "Iniciando Identix API no ambiente {Environment}",
         SerilogLokiConfigurator.NormalizeEnvironment(app.Environment.EnvironmentName));
     app.Run();
 }
 catch (Exception ex)
 {
-    startupLogger.LogCritical(ex, "Auth-API encerrada inesperadamente durante a inicialização/execução");
+    startupLogger.LogCritical(ex, "Identix API encerrada inesperadamente durante a inicialização/execução");
     throw;
 }
 finally

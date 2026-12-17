@@ -19,7 +19,7 @@ public static class SerilogLokiConfigurator
         bool isDevelopment)
     {
         var minLevel = ParseLogLevel(settings.MinimumLevel, LogEventLevel.Information);
-        var serviceName = string.IsNullOrWhiteSpace(settings.ServiceName) ? "auth-api" : settings.ServiceName.Trim();
+        var serviceName = string.IsNullOrWhiteSpace(settings.ServiceName) ? "identix-api" : settings.ServiceName.Trim();
         var env = ResolveEnvironment(settings.Loki.Env, environmentName);
 
         loggerConfiguration

@@ -116,7 +116,7 @@ public class LoggingAdapterTests
         var config = new LoggerConfiguration();
         var settings = new ObservabilitySettings
         {
-            ServiceName = "auth-api",
+            ServiceName = "identix-api",
             Loki = new LokiSettings
             {
                 Enabled = true,
@@ -134,7 +134,7 @@ public class LoggingAdapterTests
         var config = new LoggerConfiguration();
         var settings = new ObservabilitySettings
         {
-            ServiceName = "auth-api",
+            ServiceName = "identix-api",
             Loki = new LokiSettings
             {
                 Enabled = false,
