@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071326" />
+    <title>@ViewData["Title"] — Identix</title>
+    <link rel="icon" type="image/png" href="/images/identix-logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+        :root {
+            --identix-primary: #0066FF;
+            --identix-primary-hover: #0052CC;
+            --identix-cyan: #00C2F3;
+            --identix-navy: #071326;
+            --identix-surface: #FFFFFF;
+            --identix-bg-mobile: #F8FAFC;
+            --identix-text-primary: #0F172A;
+            --identix-text-secondary: #475569;
+            --identix-text-muted: #64748B;
+            --identix-border: #CBD5E1;
+            --identix-divider: #E2E8F0;
+            --identix-error: #DC2626;
+            --identix-error-bg: #FEF2F2;
+            --identix-error-border: #FECACA;
+            --identix-success: #059669;
+            --identix-success-bg: #ECFDF5;
+            --identix-success-border: #A7F3D0;
+            --identix-info: #1D4ED8;
+            --identix-info-bg: #EFF6FF;
+            --identix-info-border: #BFDBFE;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            --radius-md: 8px;
+            --radius-lg: 12px;
+            --transition-fast: 150ms ease;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-sans);
+            color: var(--identix-text-primary);
+            background: var(--identix-bg-mobile);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── Desktop Split Layout (Proposta C — Gestalt Proximity) ──────── */
+        .identix-shell {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--identix-surface);
+        }
+
+        .identix-brand-panel {
+            position: relative;
+            padding: 3rem 4rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-end;
+            color: #FFFFFF;
+            background:
+                radial-gradient(circle at 18% 18%, rgba(0, 194, 243, 0.26), transparent 50%),
+                radial-gradient(circle at 90% 85%, rgba(0, 102, 255, 0.34), transparent 52%),
+                var(--identix-navy);
+        }
+
+        .identix-brand-inner {
+            width: 100%;
+            max-width: 380px;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .identix-brand-top {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .identix-brand-top img {
+            width: 44px;
+            height: 44px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 16px rgba(0, 194, 243, 0.4));
+        }
+
+        .identix-wordmark {
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+        }
+
+        .identix-brand-copy {
+            margin: 0;
+        }
+
+        .identix-brand-copy h2 {
+            margin: 0 0 0.9rem;
+            font-size: 1.75rem;
+            line-height: 1.28;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+        }
+
+        .identix-brand-copy p {
+            margin: 0;
+            font-size: 0.9375rem;
+            line-height: 1.6;
+            color: #CBD5E1;
+        }
+
+        .identix-pillars {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: rgba(103, 232, 249, 0.92);
+        }
+
+        /* ── Mobile Header (C3 — Editorial Clean, hidden on Desktop) ────── */
+        .identix-mobile-bar,
+        .identix-mobile-header,
+        .identix-mobile-footer {
+            display: none;
+        }
+
+        /* ── Form Panel ─────────────────────────────────────────────────── */
+        .identix-form-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 3rem 4rem;
+            background: var(--identix-surface);
+        }
+
+        .identix-card {
+            width: 100%;
+            max-width: 384px;
+        }
+
+        .auth-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .auth-header {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .auth-title {
+            margin: 0;
+            font-size: 1.55rem;
+            line-height: 1.28;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--identix-text-primary);
+        }
+
+        .auth-subtitle {
+            margin: 0;
+            font-size: 0.875rem;
+            line-height: 1.45;
+            color: var(--identix-text-secondary);
+        }
+
+        /* ── Alerts ─────────────────────────────────────────────────────── */
+        .auth-alert {
+            border-radius: var(--radius-md);
+            padding: 0.75rem 1rem;
+            font-size: 0.875rem;
+            line-height: 1.45;
+        }
+
+        .auth-alert--error {
+            background: var(--identix-error-bg);
+            color: var(--identix-error);
+            border: 1px solid var(--identix-error-border);
+        }
+
+        .auth-alert--success {
+            background: var(--identix-success-bg);
+            color: var(--identix-success);
+            border: 1px solid var(--identix-success-border);
+        }
+
+        .auth-alert--info {
+            background: var(--identix-info-bg);
+            color: var(--identix-info);
+            border: 1px solid var(--identix-info-border);
+        }
+
+        /* ── Form Controls ──────────────────────────────────────────────── */
+        .auth-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1.05rem;
+        }
+
+        .auth-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .auth-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .auth-field label {
+            font-size: 0.8125rem;
+            font-weight: 500;
+            color: var(--identix-text-secondary);
+        }
+
+        .auth-hint {
+            font-size: 0.75rem;
+            color: var(--identix-text-muted);
+            margin: 0;
+            line-height: 1.4;
+        }
+
+        .auth-input-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .auth-input,
+        .auth-select {
+            width: 100%;
+            height: 46px;
+            padding: 0 0.875rem;
+            border: 1px solid var(--identix-border);
+            border-radius: var(--radius-md);
+            background: var(--identix-surface);
+            color: var(--identix-text-primary);
+            font-family: inherit;
+            font-size: 0.9375rem;
+            transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+        }
+
+        .auth-input-wrap.has-adornment .auth-input {
+            padding-right: 2.85rem;
+        }
+
+        .auth-input:hover,
+        .auth-select:hover {
+            border-color: var(--identix-text-primary);
+        }
+
+        .auth-input:focus,
+        .auth-select:focus {
+            outline: none;
+            border-color: var(--identix-primary);
+            box-shadow: 0 0 0 1px var(--identix-primary);
+        }
+
+        .auth-adornment-btn {
+            position: absolute;
+            right: 0.35rem;
+            width: 40px;
+            height: 40px;
+            background: transparent;
+            border: 0;
+            border-radius: 50%;
+            color: var(--identix-text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color var(--transition-fast);
+        }
+
+        .auth-adornment-btn:hover {
+            background: rgba(15, 23, 42, 0.06);
+        }
+
+        .auth-link {
+            color: var(--identix-primary);
+            text-decoration: none;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            transition: color var(--transition-fast);
+        }
+
+        .auth-link:hover {
+            color: var(--identix-primary-hover);
+            text-decoration: underline;
+        }
+
+        .auth-btn {
+            width: 100%;
+            min-height: 46px;
+            padding: 0 1rem;
+            border: 0;
+            border-radius: var(--radius-md);
+            background: var(--identix-primary);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 0.9375rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            text-decoration: none;
+            box-shadow: 0 1px 2px rgba(0, 102, 255, 0.22);
+            transition: background-color var(--transition-fast), opacity var(--transition-fast);
+        }
+
+        .auth-btn:hover:not(:disabled) {
+            background: var(--identix-primary-hover);
+        }
+
+        .auth-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .auth-btn:focus-visible,
+        .auth-link:focus-visible,
+        .auth-adornment-btn:focus-visible {
+            outline: 2px solid var(--identix-primary);
+            outline-offset: 2px;
+        }
+
+        .auth-divider {
+            height: 1px;
+            background: var(--identix-divider);
+            border: 0;
+            margin: 0;
+        }
+
+        .auth-footer {
+            text-align: center;
+            font-size: 0.875rem;
+            color: var(--identix-text-secondary);
+        }
+
+        .auth-footer .auth-link {
+            font-size: 0.875rem;
+            margin-left: 0.25rem;
+        }
+
+        .auth-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #FFFFFF;
+            border-radius: 50%;
+            animation: auth-spin 0.7s linear infinite;
+            display: none;
+        }
+
+        .auth-btn.is-loading .auth-spinner {
+            display: inline-block;
+        }
+
+        @@keyframes auth-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* ── Responsive Mobile C3 — Editorial Clean (< 900px) ───────────── */
+        @@media (max-width: 899.98px) {
+            .identix-shell {
+                display: flex;
+                flex-direction: column;
+                background: var(--identix-bg-mobile);
+            }
+
+            .identix-brand-panel {
+                display: none;
+            }
+
+            .identix-mobile-bar {
+                display: block;
+                height: 6px;
+                width: 100%;
+                background: linear-gradient(90deg, var(--identix-cyan) 0%, var(--identix-primary) 100%);
+            }
+
+            .identix-mobile-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                width: 100%;
+                max-width: 440px;
+                margin: 0 auto;
+                padding: 1.5rem 1.25rem 1rem;
+            }
+
+            .identix-mobile-brand {
+                display: flex;
+                align-items: center;
+                gap: 0.625rem;
+            }
+
+            .identix-mobile-brand img {
+                width: 36px;
+                height: 36px;
+                object-fit: contain;
+            }
+
+            .identix-mobile-brand span {
+                font-size: 1.15rem;
+                font-weight: 700;
+                letter-spacing: -0.02em;
+                color: var(--identix-text-primary);
+            }
+
+            .identix-sso-pill {
+                font-family: var(--font-mono);
+                font-size: 0.72rem;
+                font-weight: 500;
+                padding: 0.25rem 0.65rem;
+                border-radius: 999px;
+                background: #EFF6FF;
+                color: #1D4ED8;
+                border: 1px solid #BFDBFE;
+            }
+
+            .identix-form-panel {
+                flex: 1;
+                align-items: center;
+                justify-content: flex-start;
+                padding: 0.5rem 1.25rem 1.75rem;
+                background: transparent;
+            }
+
+            .identix-card {
+                max-width: 440px;
+                background: var(--identix-surface);
+                border: 1px solid var(--identix-divider);
+                border-radius: var(--radius-lg);
+                padding: 1.5rem;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+            }
+
+            .auth-title {
+                font-size: 1.35rem;
+            }
+
+            .identix-mobile-footer {
+                display: block;
+                margin-top: 1.5rem;
+                text-align: center;
+                font-family: var(--font-mono);
+                font-size: 0.72rem;
+                color: #94A3B8;
+            }
+        }
+
+        @@media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="identix-shell">
+        <div class="identix-mobile-bar" aria-hidden="true"></div>
+
+        <header class="identix-mobile-header">
+            <div class="identix-mobile-brand">
+                <img src="/images/identix-logo.png" alt="Identix" />
+                <span>Identix</span>
+            </div>
+            <span class="identix-sso-pill">SSO</span>
+        </header>
+
+        <aside class="identix-brand-panel" aria-label="Identidade Identix">
+            <div class="identix-brand-inner">
+                <div class="identix-brand-top">
+                    <img src="/images/identix-logo.png" alt="Identix" />
+                    <span class="identix-wordmark">Identix</span>
+                </div>
+
+                <div class="identix-brand-copy">
+                    <h2>Uma única identidade para todo o ecossistema.</h2>
+                    <p>Autenticação centralizada com padrões abertos, sessões protegidas e zero exposição de credenciais.</p>
+                </div>
+
+                <div class="identix-pillars">
+                    <span>&#10003; OAuth 2.1 + PKCE S256</span>
+                    <span>&#10003; Single Sign-On (SSO)</span>
+                    <span>&#10003; Isolamento de permissões por API</span>
+                </div>
+            </div>
+        </aside>
+
+        <section class="identix-form-panel">
+            <div class="identix-card">
+                <div class="auth-stack">
+                    @RenderBody()
+                </div>
+            </div>
+            <div class="identix-mobile-footer">Identix · OAuth 2.1 + PKCE S256</div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            document.querySelectorAll('[data-toggle-password]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var targetId = btn.getAttribute('data-toggle-password');
+                    var input = document.getElementById(targetId);
+                    if (!input) return;
+                    var showing = input.type === 'text';
+                    input.type = showing ? 'password' : 'text';
+                    var eyeOff = btn.querySelector('[data-eye-off]');
+                    var eyeOn = btn.querySelector('[data-eye-on]');
+                    if (eyeOff) eyeOff.style.display = showing ? '' : 'none';
+                    if (eyeOn) eyeOn.style.display = showing ? 'none' : '';
+                });
+            });
+
+            document.querySelectorAll('form[data-loading-form]').forEach(function (form) {
+                form.addEventListener('submit', function () {
+                    var btn = form.querySelector('button[type="submit"]');
+                    if (!btn) return;
+                    btn.disabled = true;
+                    btn.classList.add('is-loading');
+                    var label = btn.querySelector('[data-btn-label]');
+                    var loadingText = btn.getAttribute('data-loading-text');
+                    if (label && loadingText) label.textContent = loadingText;
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

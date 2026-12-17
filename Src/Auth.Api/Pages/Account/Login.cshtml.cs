@@ -19,17 +19,24 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager) : P
     [Required(ErrorMessage = "A senha é obrigatória.")]
     public string Password { get; set; } = string.Empty;
 
-    [BindProperty]
-    public bool RememberMe { get; set; }
-
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
     public string? ErrorMessage { get; private set; }
+    public string? SuccessMessage { get; private set; }
 
-    public void OnGet(string? returnUrl = null)
+    public void OnGet(string? returnUrl = null, string? status = null, string? email = null)
     {
         ReturnUrl = returnUrl;
+        if (!string.IsNullOrWhiteSpace(email))
+            Email = email;
+
+        SuccessMessage = status switch
+        {
+            "registered" => "Conta criada com sucesso! Entre com seu e-mail e senha para continuar.",
+            "reset" => "Senha redefinida com sucesso! Entre com sua nova senha.",
+            _ => null
+        };
     }
 
     public async Task<IActionResult> OnPostAsync()
@@ -43,7 +50,7 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager) : P
         var result = await signInManager.PasswordSignInAsync(
             Email.Trim(),
             Password,
-            RememberMe,
+            isPersistent: false,
             lockoutOnFailure: true);
 
         if (result.Succeeded)
@@ -56,7 +63,7 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager) : P
 
         ErrorMessage = result.IsLockedOut
             ? "Conta temporariamente bloqueada por tentativas inválidas. Tente novamente mais tarde."
-            : "Usuário ou senha incorretos.";
+            : "E-mail ou senha incorretos.";
 
         return Page();
     }
