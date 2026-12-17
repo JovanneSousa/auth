@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddLoggingConfig();
+
 // Add services to the container.
 
 builder.Services.AddControllers();
@@ -49,6 +51,7 @@ builder.AddApiVersioningConfig();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseObservabilityPipeline();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -78,6 +81,7 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthentication();
+app.UseMiddleware<Auth.Api.Middlewares.ActorLoggingMiddleware>();
 app.UseAuthorization();
 
 app.UseJwksDiscovery();

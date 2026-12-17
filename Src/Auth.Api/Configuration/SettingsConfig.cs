@@ -15,6 +15,9 @@ namespace Auth.Api.Configuration
 
             builder.Services.Configure<OAuthSettings>(
                 builder.Configuration.GetSection("OAuthSettings"));
+
+            builder.Services.Configure<ObservabilitySettings>(
+                builder.Configuration.GetSection(ObservabilitySettings.SectionName));
             return builder;
         }
     }
