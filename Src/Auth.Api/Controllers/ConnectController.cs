@@ -1,0 +1,275 @@
+using System.Collections.Immutable;
+using System.Security.Claims;
+using Auth.Application.Services;
+using Auth.Infra.Identity;
+using Auth.Infra.Interfaces;
+using Microsoft.AspNetCore;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Primitives;
+using Microsoft.IdentityModel.Tokens;
+using OpenIddict.Abstractions;
+using OpenIddict.Server.AspNetCore;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace Auth.Api.Controllers;
+
+[ApiExplorerSettings(IgnoreApi = true)]
+public sealed class ConnectController(
+    UserManager<ApplicationUser> userManager,
+    SignInManager<ApplicationUser> signInManager,
+    IAuthRepository authRepository,
+    IOpenIddictApplicationManager applicationManager,
+    IOpenIddictScopeManager scopeManager) : Controller
+{
+    [HttpGet("~/connect/authorize")]
+    [HttpPost("~/connect/authorize")]
+    [IgnoreAntiforgeryToken]
+    public async Task<IActionResult> Authorize()
+    {
+        var request = HttpContext.GetOpenIddictServerRequest()
+            ?? throw new InvalidOperationException("Não foi possível recuperar a requisição OAuth2/OIDC.");
+
+        var authResult = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+
+        if (!authResult.Succeeded ||
+            request.HasPromptValue(PromptValues.Login) ||
+            (request.MaxAge is not null &&
+             authResult.Properties?.IssuedUtc is not null &&
+             DateTimeOffset.UtcNow - authResult.Properties.IssuedUtc > TimeSpan.FromSeconds(request.MaxAge.Value)))
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Forbid(
+                    authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                    properties: new AuthenticationProperties(new Dictionary<string, string?>
+                    {
+                        [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.LoginRequired,
+                        [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "O usuário não está autenticado."
+                    }));
+            }
+
+            var prompt = string.Join(" ", request.GetPromptValues().Remove(PromptValues.Login));
+            var parameters = Request.HasFormContentType
+                ? Request.Form.Where(p => p.Key != Parameters.Prompt).ToList()
+                : Request.Query.Where(p => p.Key != Parameters.Prompt).ToList();
+
+            if (!string.IsNullOrWhiteSpace(prompt))
+                parameters.Add(KeyValuePair.Create(Parameters.Prompt, new StringValues(prompt)));
+
+            return Challenge(
+                authenticationSchemes: IdentityConstants.ApplicationScheme,
+                properties: new AuthenticationProperties
+                {
+                    RedirectUri = Request.PathBase + Request.Path + QueryString.Create(parameters)
+                });
+        }
+
+        var user = await userManager.GetUserAsync(authResult.Principal);
+        if (user is null)
+        {
+            return Challenge(
+                authenticationSchemes: IdentityConstants.ApplicationScheme,
+                properties: new AuthenticationProperties
+                {
+                    RedirectUri = Request.PathBase + Request.Path + Request.QueryString
+                });
+        }
+
+        var scopes = request.GetScopes();
+        var resources = await ListResourcesAsync(scopes);
+        var (principal, errorResult) = await BuildUserPrincipalAsync(user, scopes, resources, Errors.AccessDenied);
+        if (errorResult is not null)
+            return errorResult;
+
+        return SignIn(principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    [HttpPost("~/connect/token")]
+    [IgnoreAntiforgeryToken]
+    [Produces("application/json")]
+    public async Task<IActionResult> Exchange()
+    {
+        var request = HttpContext.GetOpenIddictServerRequest()
+            ?? throw new InvalidOperationException("Não foi possível recuperar a requisição OAuth2/OIDC.");
+
+        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
+        {
+            var authResult = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            var userId = authResult.Principal?.GetClaim(Claims.Subject);
+            var user = !string.IsNullOrWhiteSpace(userId)
+                ? await userManager.FindByIdAsync(userId)
+                : null;
+
+            if (user is null || !await signInManager.CanSignInAsync(user))
+            {
+                return Forbid(
+                    authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                    properties: new AuthenticationProperties(new Dictionary<string, string?>
+                    {
+                        [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.InvalidGrant,
+                        [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "O token não é mais válido."
+                    }));
+            }
+
+            var scopes = authResult.Principal!.GetScopes();
+            var resources = await ListResourcesAsync(scopes);
+            var (principal, errorResult) = await BuildUserPrincipalAsync(user, scopes, resources, Errors.InvalidGrant);
+            if (errorResult is not null)
+                return errorResult;
+
+            return SignIn(principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        if (request.IsClientCredentialsGrantType())
+        {
+            var application = await applicationManager.FindByClientIdAsync(request.ClientId!)
+                ?? throw new InvalidOperationException("Aplicação cliente não encontrada.");
+
+            var identity = new ClaimsIdentity(
+                authenticationType: TokenValidationParameters.DefaultAuthenticationType,
+                nameType: Claims.Name,
+                roleType: Claims.Role);
+
+            identity.SetClaim(Claims.Subject, await applicationManager.GetClientIdAsync(application));
+            identity.SetClaim(Claims.Name, await applicationManager.GetDisplayNameAsync(application));
+
+            var scopes = request.GetScopes();
+            var resources = await ListResourcesAsync(scopes);
+
+            identity.SetScopes(scopes);
+            identity.SetResources(resources);
+            identity.SetDestinations(_ => [Destinations.AccessToken]);
+
+            return SignIn(new ClaimsPrincipal(identity), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        throw new InvalidOperationException("O grant_type informado não é suportado.");
+    }
+
+    [Authorize(AuthenticationSchemes = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)]
+    [HttpGet("~/connect/userinfo")]
+    [HttpPost("~/connect/userinfo")]
+    [IgnoreAntiforgeryToken]
+    [Produces("application/json")]
+    public async Task<IActionResult> Userinfo()
+    {
+        var userId = User.GetClaim(Claims.Subject);
+        var user = !string.IsNullOrWhiteSpace(userId)
+            ? await userManager.FindByIdAsync(userId)
+            : null;
+
+        if (user is null)
+        {
+            return Challenge(
+                authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                properties: new AuthenticationProperties(new Dictionary<string, string?>
+                {
+                    [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.InvalidToken,
+                    [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "O usuário associado ao token não foi encontrado."
+                }));
+        }
+
+        var claims = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            [Claims.Subject] = user.Id
+        };
+
+        if (User.HasScope(Scopes.Profile))
+        {
+            claims[Claims.Name] = user.Nome;
+            if (!string.IsNullOrWhiteSpace(user.UserName))
+                claims[Claims.PreferredUsername] = user.UserName;
+        }
+
+        if (User.HasScope(Scopes.Email) && !string.IsNullOrWhiteSpace(user.Email))
+        {
+            claims[Claims.Email] = user.Email;
+            claims[Claims.EmailVerified] = user.EmailConfirmed;
+        }
+
+        return Ok(claims);
+    }
+
+    [HttpGet("~/connect/endsession")]
+    [HttpPost("~/connect/endsession")]
+    [IgnoreAntiforgeryToken]
+    public async Task<IActionResult> EndSession()
+    {
+        await signInManager.SignOutAsync();
+
+        return SignOut(
+            authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+            properties: new AuthenticationProperties
+            {
+                RedirectUri = "/"
+            });
+    }
+
+    private async Task<List<string>> ListResourcesAsync(ImmutableArray<string> scopes)
+    {
+        var resources = new List<string>();
+        await foreach (var resource in scopeManager.ListResourcesAsync(scopes))
+        {
+            resources.Add(resource);
+        }
+        return resources;
+    }
+
+    private async Task<(ClaimsPrincipal? Principal, IActionResult? ErrorResult)> BuildUserPrincipalAsync(
+        ApplicationUser user,
+        ImmutableArray<string> scopes,
+        IReadOnlyCollection<string> resources,
+        string errorCode)
+    {
+        var userClaims = await authRepository.ObterClaimsPorUsuarioAsync(user);
+        var permissionsResult = OidcClaimsHelper.FilterAndValidatePermissions(userClaims, resources);
+
+        if (!permissionsResult.HasAccess)
+        {
+            var denied = string.Join(", ", permissionsResult.DeniedResources);
+            var forbid = Forbid(
+                authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                properties: new AuthenticationProperties(new Dictionary<string, string?>
+                {
+                    [OpenIddictServerAspNetCoreConstants.Properties.Error] = errorCode,
+                    [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] =
+                        $"Usuário não possui permissão nos recursos solicitados: {denied}."
+                }));
+            return (null, forbid);
+        }
+
+        var identity = new ClaimsIdentity(
+            authenticationType: TokenValidationParameters.DefaultAuthenticationType,
+            nameType: Claims.Name,
+            roleType: Claims.Role);
+
+        identity.SetClaim(Claims.Subject, user.Id)
+                .SetClaim(Claims.Name, user.Nome)
+                .SetClaim(Claims.PreferredUsername, user.UserName)
+                .SetClaim(Claims.Email, user.Email)
+                .SetClaim(Claims.EmailVerified, user.EmailConfirmed);
+
+        foreach (var permission in permissionsResult.AllowedPermissions)
+        {
+            identity.AddClaim(new Claim("permission", permission.Value));
+        }
+
+        identity.SetScopes(scopes);
+        identity.SetResources(resources);
+
+        var scopeSet = scopes.ToHashSet(StringComparer.Ordinal);
+        identity.SetDestinations(claim =>
+        {
+            var (toAccess, toId) = OidcClaimsHelper.GetClaimDestinations(claim.Type, scopeSet);
+            var destinations = new List<string>(2);
+            if (toAccess) destinations.Add(Destinations.AccessToken);
+            if (toId) destinations.Add(Destinations.IdentityToken);
+            return destinations;
+        });
+
+        return (new ClaimsPrincipal(identity), null);
+    }
+}
