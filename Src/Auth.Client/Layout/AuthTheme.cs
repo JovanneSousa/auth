@@ -13,10 +13,10 @@ public static class AuthTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#2563EB",
-            PrimaryDarken = "#1D4ED8",
+            Primary = "#0066FF",
+            PrimaryDarken = "#0052CC",
             Secondary = "#475569",
-            Tertiary = "#0EA5E9",
+            Tertiary = "#00C2F3",
             Info = "#3B82F6",
             Success = "#059669",
             Warning = "#D97706",
@@ -24,9 +24,9 @@ public static class AuthTheme
             Background = "#F8FAFC",
             BackgroundGray = "#F1F5F9",
             Surface = "#FFFFFF",
-            AppbarBackground = "#0F172A",
+            AppbarBackground = "#071326",
             AppbarText = "#F8FAFC",
-            DrawerBackground = "#0F172A",
+            DrawerBackground = "#071326",
             DrawerText = "#CBD5E1",
             DrawerIcon = "#94A3B8",
             TextPrimary = "#0F172A",
