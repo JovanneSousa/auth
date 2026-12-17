@@ -1,8 +1,10 @@
 ﻿using System.Security.Claims;
 
 using Auth.Application.Queries.Interfaces;
+using Auth.Domain.Ports.Logging;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Interfaces;
+using Auth.Infra.Logging;
 using Auth.Application.Extensions;
 
 namespace Auth.Application.Services
@@ -16,18 +18,21 @@ namespace Auth.Application.Services
         private readonly IAuthRepository _authRepository;
         private readonly ISystemQueryService _systemQuery;
         private readonly IOAuthScopeSyncService? _scopeSyncService;
+        private readonly IAppLogger<SystemService> _logger;
         public SystemService(
             INotificador notificador,
             ISystemRepository systemRepository,
             IAuthRepository authRepository,
             ISystemQueryService query,
-            IOAuthScopeSyncService? scopeSyncService = null)
-            : base(notificador)
+            IOAuthScopeSyncService? scopeSyncService = null,
+            IAppLogger<SystemService>? logger = null)
+            : base(notificador, logger)
         {
             _systemRepository = systemRepository;
             _authRepository = authRepository;
             _systemQuery = query;
             _scopeSyncService = scopeSyncService;
+            _logger = logger ?? NullAppLogger<SystemService>.Instance;
         }
 
         // Sistemas
@@ -48,6 +53,7 @@ namespace Auth.Application.Services
             if (_scopeSyncService is not null)
                 await _scopeSyncService.EnsureSystemScopeAsync(sys.Name);
 
+            _logger.LogInformation("Sistema criado com sucesso. SystemId: {SystemId}, SystemName: {SystemName}", sys.Id, sys.Name);
             return true;
         }
 
@@ -70,6 +76,7 @@ namespace Auth.Application.Services
             if (!result)
                 return RetornaErroProcessamento<bool>("Falha ao atualizar sistema!");
 
+            _logger.LogInformation("Sistema atualizado com sucesso. SystemId: {SystemId}, SystemName: {SystemName}", original.Id, original.Name);
             return true;
         }
 
@@ -93,6 +100,7 @@ namespace Auth.Application.Services
             if (_scopeSyncService is not null)
                 await _scopeSyncService.RemoveSystemScopeAsync(sistema.Name);
 
+            _logger.LogInformation("Sistema removido com sucesso. SystemId: {SystemId}, SystemName: {SystemName}", sistema.Id, sistema.Name);
             return true;
         }
 
@@ -120,6 +128,7 @@ namespace Auth.Application.Services
             if (!result)
                 return RetornaErroProcessamento<bool>("Falha ao vincular usuário ao perfil!");
 
+            _logger.LogInformation("Usuário vinculado ao perfil. UserId: {UserId}, SystemId: {SystemId}, RoleId: {RoleId}", userId, sistemaId, roleId);
             return true;
         }
 
@@ -133,6 +142,8 @@ namespace Auth.Application.Services
             var result = await ExecuteAsync(async () => await _systemRepository.AdicionaRole(roleVm.toRole()));
             if (!result)
                 return RetornaErroProcessamento<bool>("Falha ao adicionar o perfil!");
+
+            _logger.LogInformation("Perfil criado. SystemId: {SystemId}, RoleName: {RoleName}", roleVm.SystemId, roleVm.Name);
             return true;
         }
 
@@ -150,6 +161,7 @@ namespace Auth.Application.Services
             if (result is null || !result.Succeeded)
                 return RetornaErroProcessamento<bool>("Falha inesperada ao excluir a role!");
 
+            _logger.LogInformation("Perfil removido. RoleId: {RoleId}, SystemId: {SystemId}", roleId, role.SystemId);
             return true;
         }
 
@@ -168,6 +180,7 @@ namespace Auth.Application.Services
             if (result is null || !result.Succeeded)
                 return RetornaErroProcessamento<bool>("Falha ao adicionar claim");
 
+            _logger.LogInformation("Permissão adicionada ao perfil. RoleId: {RoleId}, ClaimValue: {ClaimValue}", claimVM.RoleId, claimVM.ClaimValue);
             return true;
         }
 
@@ -183,6 +196,7 @@ namespace Auth.Application.Services
             if (result is null || !result.Succeeded)
                 return RetornaErroProcessamento<bool>("Falha ao excluir claim!");
 
+            _logger.LogInformation("Permissão removida do perfil. RoleId: {RoleId}, ClaimValue: {ClaimValue}", roleId, claimValue);
             return true;
         }
     }

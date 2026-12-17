@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Auth.Domain.Ports.Logging;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Interfaces;
 using Microsoft.IdentityModel.Tokens;
@@ -11,7 +12,8 @@ namespace Auth.Api.Services;
 public sealed class OAuthManagementService(
     IOpenIddictApplicationManager applicationManager,
     IOpenIddictScopeManager scopeManager,
-    INotificador notificador) : IOAuthScopeSyncService
+    INotificador notificador,
+    IAppLogger<OAuthManagementService> logger) : IOAuthScopeSyncService
 {
     private const string ReservedClientId = "auth-client";
     private const string ReservedScopeName = "auth.api";
@@ -34,6 +36,11 @@ public sealed class OAuthManagementService(
             DisplayName = $"Acesso à API do sistema {normalizedResource}",
             Resources = { normalizedResource }
         }, ct);
+
+        logger.LogInformation(
+            "Scope OAuth2 sincronizado automaticamente para o sistema. ScopeName: {ScopeName}, Resource: {Resource}",
+            scopeName,
+            normalizedResource);
     }
 
     public async Task RemoveSystemScopeAsync(string systemName, CancellationToken ct = default)
@@ -48,7 +55,13 @@ public sealed class OAuthManagementService(
 
         var scope = await scopeManager.FindByNameAsync(scopeName, ct);
         if (scope is not null)
+        {
             await scopeManager.DeleteAsync(scope, ct);
+            logger.LogInformation(
+                "Scope OAuth2 removido automaticamente na exclusão do sistema. ScopeName: {ScopeName}, Resource: {Resource}",
+                scopeName,
+                normalizedResource);
+        }
     }
 
     // ── Clients OAuth 2.0 ────────────────────────────────────────────────────
@@ -96,6 +109,14 @@ public sealed class OAuthManagementService(
         }
 
         await applicationManager.CreateAsync(descriptor, ct);
+
+        logger.LogInformation(
+            "Cliente OAuth2 criado. ClientId: {ClientId}, ClientType: {ClientType}, GrantTypes: {GrantTypes}, Scopes: {Scopes}",
+            normalizedClientId,
+            descriptor.ClientType,
+            string.Join(" ", model.GrantTypes),
+            string.Join(" ", model.Scopes));
+
         return new OAuthClientSecretResultViewModel
         {
             ClientId = normalizedClientId,
@@ -123,6 +144,14 @@ public sealed class OAuthManagementService(
             updated.ClientSecret = null;
 
         await applicationManager.UpdateAsync(app, updated, ct);
+
+        logger.LogInformation(
+            "Cliente OAuth2 atualizado. ClientId: {ClientId}, ClientType: {ClientType}, GrantTypes: {GrantTypes}, Scopes: {Scopes}",
+            clientId,
+            updated.ClientType,
+            string.Join(" ", model.GrantTypes),
+            string.Join(" ", model.Scopes));
+
         return true;
     }
 
@@ -149,6 +178,11 @@ public sealed class OAuthManagementService(
         descriptor.ClientSecret = newSecret;
 
         await applicationManager.UpdateAsync(app, descriptor, ct);
+
+        logger.LogWarning(
+            "ClientSecret rotacionado para cliente OAuth2 confidencial. ClientId: {ClientId}",
+            clientId);
+
         return new OAuthClientSecretResultViewModel
         {
             ClientId = clientId,
@@ -160,6 +194,7 @@ public sealed class OAuthManagementService(
     {
         if (string.Equals(clientId.Trim(), ReservedClientId, StringComparison.OrdinalIgnoreCase))
         {
+            logger.LogWarning("Tentativa bloqueada de remover cliente OAuth2 reservado. ClientId: {ClientId}", clientId);
             notificador.Handle($"O cliente padrão '{ReservedClientId}' não pode ser removido.");
             return false;
         }
@@ -172,6 +207,7 @@ public sealed class OAuthManagementService(
         }
 
         await applicationManager.DeleteAsync(app, ct);
+        logger.LogWarning("Cliente OAuth2 removido. ClientId: {ClientId}", clientId);
         return true;
     }
 
@@ -219,6 +255,10 @@ public sealed class OAuthManagementService(
         }
 
         await scopeManager.CreateAsync(descriptor, ct);
+        logger.LogInformation(
+            "Scope OAuth2 criado. ScopeName: {ScopeName}, Resources: {Resources}",
+            scopeName,
+            string.Join(" ", descriptor.Resources));
         return true;
     }
 
@@ -227,6 +267,7 @@ public sealed class OAuthManagementService(
         var normalized = name.Trim().ToLowerInvariant();
         if (normalized == ReservedScopeName)
         {
+            logger.LogWarning("Tentativa bloqueada de remover scope OAuth2 reservado. ScopeName: {ScopeName}", normalized);
             notificador.Handle($"O scope padrão '{ReservedScopeName}' não pode ser removido.");
             return false;
         }
@@ -239,6 +280,7 @@ public sealed class OAuthManagementService(
         }
 
         await scopeManager.DeleteAsync(scope, ct);
+        logger.LogWarning("Scope OAuth2 removido. ScopeName: {ScopeName}", normalized);
         return true;
     }
 
