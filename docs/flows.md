@@ -8,20 +8,41 @@ Este documento detalha os fluxos existentes na solution `auth.sln`, suas camadas
 
 ```mermaid
 flowchart LR
-    Client["Auth.Client (Blazor WASM + MudBlazor)"] -->|HTTP JSON| Api["Auth.Api (Controllers + JWKS)"]
-    External["Sistemas Consumidores (ex: Fin-API)"] -->|JWT + JWKS Discovery| Api
-    Api --> App["Auth.Application (Services + Dapper Queries)"]
-    App -->|Escrita / Identity| Infra["Auth.Infra (Repositories + EF Core)"]
+    Client["Auth.Client (Blazor WASM + OIDC PKCE)"] -->|Authorization Code + PKCE / API v1 & v2| Api["Auth.Api (OpenIddict + Controllers v1/v2 + /Account/Login)"]
+    External["APIs Satélites (ex: Fin-API)"] -->|OIDC Discovery + JWKS / Introspect| Api
+    Api --> App["Auth.Application (Services + OidcClaimsHelper + Dapper)"]
+    App -->|Escrita / Identity / OpenIddict| Infra["Auth.Infra (Repositories + EF Core)"]
     App -->|Leitura SQL| PG[(PostgreSQL)]
     Infra --> PG
     App -->|Request/Response & Pub/Sub| RMQ[(RabbitMQ / Jovane.MessageBus)]
     RMQ <--> External
 ```
 
+### Fluxo OAuth 2.0 / OIDC (Authorization Code + PKCE — Padrão)
+
+```mermaid
+sequenceDiagram
+    participant U as Usuário / Browser
+    participant App as App Cliente (ex: Auth.Client)
+    participant IdP as Auth.Api (/connect/* & /Account/Login)
+    participant DB as PostgreSQL (Identity + OpenIddict)
+
+    App->>U: Redireciona para /connect/authorize (PKCE S256, scope=openid profile email offline_access auth.api)
+    U->>IdP: GET /connect/authorize
+    IdP-->>U: 302 -> /Account/Login (Cookie Identity)
+    U->>IdP: POST /Account/Login (credenciais + AntiForgeryToken)
+    IdP->>DB: SignInManager.PasswordSignInAsync
+    IdP-->>U: 302 -> /connect/authorize -> redirect_uri?code=...
+    App->>IdP: POST /connect/token (authorization_code + code_verifier)
+    IdP->>DB: Valida PKCE + isola claims permission por resource
+    IdP-->>App: 200 OK { access_token (JWS 15m), id_token, refresh_token (7d) }
+```
+
 ### Padrão de Resposta HTTP (`ApiController.CustomResponse`)
-Todas as actions que usam `CustomResponse(...)` retornam:
+Todas as actions REST (`/api/v1/*` e `/api/v2/*`) que usam `CustomResponse(...)` retornam:
 - **Sucesso (`200 OK`):** `{ "success": true, "data": <payload> }`
 - **Erro de validação/negócio (`400 Bad Request`):** `{ "success": false, "errors": ["mensagem 1", ...] }`
+*(Os endpoints OAuth 2.0 / OIDC em `/connect/*` e `/.well-known/*` seguem os contratos JSON planos das RFCs.)*
 
 ---
 
