@@ -15,16 +15,19 @@ namespace Auth.Application.Services
         private readonly ISystemRepository _systemRepository;
         private readonly IAuthRepository _authRepository;
         private readonly ISystemQueryService _systemQuery;
+        private readonly IOAuthScopeSyncService? _scopeSyncService;
         public SystemService(
             INotificador notificador,
             ISystemRepository systemRepository,
             IAuthRepository authRepository,
-            ISystemQueryService query)
+            ISystemQueryService query,
+            IOAuthScopeSyncService? scopeSyncService = null)
             : base(notificador)
         {
             _systemRepository = systemRepository;
             _authRepository = authRepository;
             _systemQuery = query;
+            _scopeSyncService = scopeSyncService;
         }
 
         // Sistemas
@@ -41,6 +44,10 @@ namespace Auth.Application.Services
 
             if (!result)
                 return RetornaErroProcessamento<bool>("Falha ao adicionar o sistema!");
+
+            if (_scopeSyncService is not null)
+                await _scopeSyncService.EnsureSystemScopeAsync(sys.Name);
+
             return true;
         }
 
@@ -82,6 +89,9 @@ namespace Auth.Application.Services
             var result = await ExecuteAsync(async () => await _systemRepository.RemoverAsync(sistema));
             if (!result)
                 return RetornaErroProcessamento<bool>("Falha ao excluir o sistema!");
+
+            if (_scopeSyncService is not null)
+                await _scopeSyncService.RemoveSystemScopeAsync(sistema.Name);
 
             return true;
         }
