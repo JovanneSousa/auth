@@ -8,110 +8,260 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Entrar — Auth IdP</title>
+    <meta name="theme-color" content="#0F172A" />
+    <title>Login - Auth Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <style>
         :root {
-            color-scheme: dark;
-            --bg: #0f172a;
-            --card: #1e293b;
-            --border: #334155;
-            --text: #f8fafc;
-            --muted: #94a3b8;
-            --primary: #6366f1;
-            --primary-hover: #4f46e5;
-            --danger-bg: rgba(239, 68, 68, 0.14);
-            --danger-text: #fca5a5;
+            --primary: #2563EB;
+            --primary-darken: #1D4ED8;
+            --text-primary: #0F172A;
+            --text-secondary: #475569;
+            --surface: #FFFFFF;
+            --lines: #CBD5E1;
+            --error: #DC2626;
+            --error-bg: #FEF2F2;
+            --error-border: #FECACA;
+            --radius: 8px;
         }
         * { box-sizing: border-box; }
-        body {
+        html, body {
             margin: 0;
+            padding: 0;
+            font-family: 'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            color: var(--text-primary);
+            -webkit-font-smoothing: antialiased;
+        }
+        .auth-login-bg {
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: radial-gradient(circle at top, #1e1b4b 0%, var(--bg) 60%);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: var(--text);
             padding: 1rem;
+            background:
+                radial-gradient(circle at 20% 10%, rgba(37, 99, 235, .35), transparent 45%),
+                radial-gradient(circle at 85% 90%, rgba(14, 165, 233, .25), transparent 40%),
+                #0F172A;
         }
-        .card {
+        .login-container {
             width: 100%;
-            max-width: 400px;
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 14px;
+            max-width: 444px;
+        }
+        .login-paper {
+            width: 100%;
+            background: var(--surface);
+            border-radius: var(--radius);
             padding: 2rem;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            box-shadow:
+                0 5px 5px -3px rgba(0, 0, 0, .2),
+                0 8px 10px 1px rgba(0, 0, 0, .14),
+                0 3px 14px 2px rgba(0, 0, 0, .12);
         }
-        h1 { margin: 0 0 0.25rem; font-size: 1.5rem; text-align: center; }
-        .subtitle { margin: 0 0 1.5rem; font-size: 0.875rem; color: var(--muted); text-align: center; }
-        .field { margin-bottom: 1rem; }
-        label { display: block; font-size: 0.85rem; margin-bottom: 0.35rem; color: var(--muted); }
-        input[type="email"], input[type="password"] {
-            width: 100%;
-            padding: 0.7rem 0.85rem;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-            background: #0f172a;
-            color: var(--text);
-            font-size: 0.95rem;
+        @@media (max-width: 599.98px) {
+            .login-paper { padding: 1.5rem; }
         }
-        input:focus { outline: 2px solid var(--primary); border-color: transparent; }
-        .remember { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0 1.25rem; font-size: 0.85rem; color: var(--muted); }
-        button {
-            width: 100%;
-            padding: 0.75rem;
-            border: 0;
-            border-radius: 8px;
+        .stack {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        .header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.35rem;
+            text-align: center;
+        }
+        .avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
             background: var(--primary);
-            color: #fff;
-            font-weight: 600;
-            font-size: 0.95rem;
-            cursor: pointer;
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 0.25rem;
         }
-        button:hover { background: var(--primary-hover); }
-        .error {
-            background: var(--danger-bg);
-            color: var(--danger-text);
-            border: 1px solid rgba(239, 68, 68, 0.35);
-            border-radius: 8px;
-            padding: 0.75rem;
-            font-size: 0.85rem;
-            margin-bottom: 1rem;
+        .title {
+            margin: 0;
+            font-size: 1.5rem;
+            line-height: 1.334;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .subtitle {
+            margin: 0;
+            font-size: 0.875rem;
+            line-height: 1.43;
+            color: var(--text-secondary);
+        }
+        .caption {
+            margin: 0;
+            font-size: 0.75rem;
+            line-height: 1.66;
+            color: var(--text-secondary);
+        }
+        .error-alert {
+            background: var(--error-bg);
+            color: var(--error);
+            border: 1px solid var(--error-border);
+            border-radius: var(--radius);
+            padding: 0.75rem 1rem;
+            font-size: 0.875rem;
+            line-height: 1.4;
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .field label {
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .input-wrapper input {
+            width: 100%;
+            height: 48px;
+            padding: 0 0.9rem;
+            border: 1px solid var(--lines);
+            border-radius: var(--radius);
+            background: var(--surface);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.95rem;
+            transition: border-color .15s ease, box-shadow .15s ease;
+        }
+        .input-wrapper.has-adornment input {
+            padding-right: 2.75rem;
+        }
+        .input-wrapper input:hover {
+            border-color: var(--text-primary);
+        }
+        .input-wrapper input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 1px var(--primary);
+        }
+        .adornment-btn {
+            position: absolute;
+            right: 0.5rem;
+            background: transparent;
+            border: 0;
+            padding: 0.4rem;
+            border-radius: 50%;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .adornment-btn:hover {
+            background: rgba(15, 23, 42, .06);
+        }
+        .submit-btn {
+            width: 100%;
+            height: 44px;
+            border: 0;
+            border-radius: var(--radius);
+            background: var(--primary);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 500;
+            cursor: pointer;
+            box-shadow: 0 3px 1px -2px rgba(0,0,0,.2), 0 2px 2px 0 rgba(0,0,0,.14), 0 1px 5px 0 rgba(0,0,0,.12);
+            transition: background-color .15s ease, box-shadow .15s ease;
+        }
+        .submit-btn:hover {
+            background: var(--primary-darken);
+        }
+        .submit-btn:focus-visible, .adornment-btn:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
         }
     </style>
 </head>
 <body>
-    <main class="card">
-        <h1>Auth Manager</h1>
-        <p class="subtitle">Autenticação centralizada (OAuth 2.0 / OIDC)</p>
+    <main class="auth-login-bg">
+        <div class="login-container">
+            <div class="login-paper">
+                <div class="stack">
+                    <div class="header">
+                        <div class="avatar" aria-hidden="true">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/>
+                            </svg>
+                        </div>
+                        <h1 class="title">Auth Manager</h1>
+                        <p class="subtitle">Controle de acesso, autenticação e autorização para suas APIs</p>
+                        <p class="caption">Acesso restrito a administradores</p>
+                    </div>
 
-        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
-        {
-            <div class="error" role="alert">@Model.ErrorMessage</div>
-        }
+                    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                    {
+                        <div class="error-alert" role="alert">@Model.ErrorMessage</div>
+                    }
 
-        <form method="post">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                    <form method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
 
-            <div class="field">
-                <label for="email">E-mail</label>
-                <input id="email" name="Email" type="email" value="@Model.Email" autocomplete="username" required />
+                        <div class="field">
+                            <label for="email">Login (E-mail)</label>
+                            <div class="input-wrapper">
+                                <input id="email" name="Email" type="email" value="@Model.Email" autocomplete="username" required />
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="password">Senha</label>
+                            <div class="input-wrapper has-adornment">
+                                <input id="password" name="Password" type="password" autocomplete="current-password" required />
+                                <button type="button" class="adornment-btn" id="togglePassword" aria-label="Mostrar ou ocultar senha">
+                                    <svg id="eyeOff" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.804 11.804 0 001 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/>
+                                    </svg>
+                                    <svg id="eyeOn" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                                        <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="submit-btn">Entrar</button>
+                    </form>
+                </div>
             </div>
-
-            <div class="field">
-                <label for="password">Senha</label>
-                <input id="password" name="Password" type="password" autocomplete="current-password" required />
-            </div>
-
-            <label class="remember">
-                <input name="RememberMe" type="checkbox" value="true" @(Model.RememberMe ? "checked" : null) />
-                Manter conectado neste navegador
-            </label>
-
-            <button type="submit">Entrar</button>
-        </form>
+        </div>
     </main>
+
+    <script>
+        (function () {
+            var btn = document.getElementById('togglePassword');
+            var input = document.getElementById('password');
+            var eyeOff = document.getElementById('eyeOff');
+            var eyeOn = document.getElementById('eyeOn');
+            btn.addEventListener('click', function () {
+                var showing = input.type === 'text';
+                input.type = showing ? 'password' : 'text';
+                eyeOff.style.display = showing ? '' : 'none';
+                eyeOn.style.display = showing ? 'none' : '';
+            });
+        })();
+    </script>
 </body>
 </html>

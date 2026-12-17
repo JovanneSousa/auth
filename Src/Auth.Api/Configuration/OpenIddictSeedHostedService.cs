@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Auth.Domain.Entities;
 using Auth.Infra.Data;
 using Microsoft.EntityFrameworkCore;
@@ -9,31 +10,47 @@ namespace Auth.Api.Configuration;
 
 public sealed class OpenIddictSeedHostedService(
     IServiceProvider serviceProvider,
+    IHostEnvironment hostEnvironment,
     ILogger<OpenIddictSeedHostedService> logger) : IHostedService
 {
+    private static readonly string[] DevOrigins =
+    [
+        "http://localhost:5059",
+        "https://localhost:7082",
+        "http://localhost:5071",
+        "https://localhost:7146"
+    ];
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var scopeManager = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
+        var appManager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var frontEndSettings = scope.ServiceProvider.GetRequiredService<IOptions<FrontEndSettings>>().Value;
+
         try
         {
-            await using var scope = serviceProvider.CreateAsyncScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var scopeManager = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
-            var appManager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-            var frontEndSettings = scope.ServiceProvider.GetRequiredService<IOptions<FrontEndSettings>>().Value;
-
-            await SeedScopesAsync(dbContext, scopeManager, cancellationToken);
-            await SeedDefaultClientAsync(appManager, frontEndSettings, cancellationToken);
+            await SeedDefaultClientAsync(appManager, frontEndSettings, hostEnvironment.IsDevelopment(), cancellationToken);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex,
-                "Não foi possível executar o seed inicial do OpenIddict no startup (verifique se as migrations já foram aplicadas).");
+            logger.LogError(ex, "Erro ao criar/atualizar o cliente padrão 'auth-client' no OpenIddict.");
+        }
+
+        try
+        {
+            await SeedScopesAsync(dbContext, scopeManager, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Erro ao sincronizar scopes iniciais no OpenIddict.");
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private static async Task SeedScopesAsync(
+    private async Task SeedScopesAsync(
         ApplicationDbContext dbContext,
         IOpenIddictScopeManager scopeManager,
         CancellationToken ct)
@@ -47,13 +64,24 @@ public sealed class OpenIddictSeedHostedService(
             if (string.IsNullOrWhiteSpace(normalizedResource) || normalizedResource == "AUTH")
                 continue;
 
-            var scopeName = $"{normalizedResource.ToLowerInvariant()}.api";
-            await EnsureScopeAsync(
-                scopeManager,
-                scopeName,
-                normalizedResource,
-                $"Acesso à API do sistema {normalizedResource}",
-                ct);
+            var sanitizedSlug = Regex.Replace(normalizedResource.ToLowerInvariant(), @"[^a-z0-9._-]+", "-").Trim('-');
+            if (string.IsNullOrWhiteSpace(sanitizedSlug))
+                continue;
+
+            var scopeName = $"{sanitizedSlug}.api";
+            try
+            {
+                await EnsureScopeAsync(
+                    scopeManager,
+                    scopeName,
+                    normalizedResource,
+                    $"Acesso à API do sistema {normalizedResource}",
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Não foi possível criar o scope '{ScopeName}' para o sistema '{SystemName}'.", scopeName, sistema.Name);
+            }
         }
     }
 
@@ -78,11 +106,30 @@ public sealed class OpenIddictSeedHostedService(
     private static async Task SeedDefaultClientAsync(
         IOpenIddictApplicationManager appManager,
         FrontEndSettings frontEndSettings,
+        bool isDevelopment,
         CancellationToken ct)
     {
         const string clientId = "auth-client";
-        if (await appManager.FindByClientIdAsync(clientId, ct) is not null)
+
+        var origins = (frontEndSettings.AllowedApps ?? [])
+            .Concat(isDevelopment ? DevOrigins : [])
+            .Where(o => !string.IsNullOrWhiteSpace(o))
+            .Select(o => o.Trim().TrimEnd('/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var existing = await appManager.FindByClientIdAsync(clientId, ct);
+        if (existing is not null)
+        {
+            var existingDescriptor = new OpenIddictApplicationDescriptor();
+            await appManager.PopulateAsync(existingDescriptor, existing, ct);
+
+            var changed = AddClientUris(existingDescriptor, origins);
+            if (changed)
+                await appManager.UpdateAsync(existing, existingDescriptor, ct);
+
             return;
+        }
 
         var descriptor = new OpenIddictApplicationDescriptor
         {
@@ -111,23 +158,28 @@ public sealed class OpenIddictSeedHostedService(
             }
         };
 
-        var origins = (frontEndSettings.AllowedApps ?? [])
-            .Where(o => !string.IsNullOrWhiteSpace(o))
-            .Select(o => o.Trim().TrimEnd('/'))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var origin in origins)
-        {
-            if (Uri.TryCreate($"{origin}/authentication/login-callback", UriKind.Absolute, out var redirectUri))
-                descriptor.RedirectUris.Add(redirectUri);
-
-            if (Uri.TryCreate($"{origin}/authentication/logout-callback", UriKind.Absolute, out var logoutCallbackUri))
-                descriptor.PostLogoutRedirectUris.Add(logoutCallbackUri);
-
-            if (Uri.TryCreate($"{origin}/", UriKind.Absolute, out var rootUri))
-                descriptor.PostLogoutRedirectUris.Add(rootUri);
-        }
+        AddClientUris(descriptor, origins);
 
         await appManager.CreateAsync(descriptor, ct);
+    }
+
+    private static bool AddClientUris(OpenIddictApplicationDescriptor descriptor, IEnumerable<string> origins)
+    {
+        var changed = false;
+        foreach (var origin in origins)
+        {
+            if (Uri.TryCreate($"{origin}/authentication/login-callback", UriKind.Absolute, out var redirectUri) &&
+                descriptor.RedirectUris.Add(redirectUri))
+                changed = true;
+
+            if (Uri.TryCreate($"{origin}/authentication/logout-callback", UriKind.Absolute, out var logoutCallbackUri) &&
+                descriptor.PostLogoutRedirectUris.Add(logoutCallbackUri))
+                changed = true;
+
+            if (Uri.TryCreate($"{origin}/", UriKind.Absolute, out var rootUri) &&
+                descriptor.PostLogoutRedirectUris.Add(rootUri))
+                changed = true;
+        }
+        return changed;
     }
 }
