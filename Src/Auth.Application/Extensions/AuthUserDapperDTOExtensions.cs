@@ -43,6 +43,7 @@ namespace Auth.Application.Extensions
                 Id = role.RoleId,
                 Name = role.Name,
                 SystemId = string.Empty,
+                AllowSelfRegistration = role.AllowSelfRegistration,
                 Claims = claims
             };
         }

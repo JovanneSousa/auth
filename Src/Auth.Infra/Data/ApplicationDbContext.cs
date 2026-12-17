@@ -41,6 +41,9 @@ namespace Auth.Infra.Data
 
                 entity.Property(r => r.SystemId)
                     .IsRequired();
+
+                entity.Property(r => r.AllowSelfRegistration)
+                    .HasDefaultValue(false);
             });
         }
     }

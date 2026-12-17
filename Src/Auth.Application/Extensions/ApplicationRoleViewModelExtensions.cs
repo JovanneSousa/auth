@@ -13,6 +13,7 @@ namespace Auth.Application.Extensions
                 Name = role.Name,
                 NormalizedName = role.Name.ToUpper(),
                 SystemId = role.SystemId,
+                AllowSelfRegistration = role.AllowSelfRegistration,
             };
         }
     }

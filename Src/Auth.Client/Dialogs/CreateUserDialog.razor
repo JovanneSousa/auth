@@ -106,7 +106,7 @@
 
     private async Task SalvarUsuario(RegisterUserViewModel user, CancellationToken ct = default)
     {
-        var response = await _apiService.PostAsync<RegisterUserViewModel, string>("api/auth/registrar", user, ct);
+        var response = await _apiService.PostAsync<RegisterUserViewModel, string>("api/v1/auth/admin/registrar", user, ct);
         if (response.Success)
         {
             var sistemaSelecionado = Sistemas.FirstOrDefault(s => s.Name == user.System);

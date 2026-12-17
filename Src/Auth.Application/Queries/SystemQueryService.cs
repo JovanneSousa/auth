@@ -18,6 +18,7 @@ namespace Auth.Application.Queries
                 s.""Url"",
                 r.""Id"" AS RoleId,
                 r.""Name"" AS Name,
+                r.""AllowSelfRegistration"",
                 c.""ClaimValue""
             FROM ""SystemEntity"" s
             LEFT JOIN ""AspNetRoles"" r ON r.""SystemId"" = s.""Id""
@@ -31,6 +32,7 @@ namespace Auth.Application.Queries
                 u.""Email"",
                 r.""Id""        AS RoleId,
                 r.""Name"",
+                r.""AllowSelfRegistration"",
                 s.""Id""        AS SystemId,
                 s.""Name"",
                 s.""Url""

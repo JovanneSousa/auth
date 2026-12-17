@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Auth.Application.Queries.Interfaces;
 using Auth.Application.Services;
@@ -121,7 +122,7 @@ public class AuthServiceTests
             Email = "inexistente@teste.com",
             Password = "Password123!",
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.True(_notificador.TemNotificacao());
@@ -142,7 +143,7 @@ public class AuthServiceTests
             Email = user.Email,
             Password = "SenhaErrada",
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.True(_notificador.TemNotificacao());
@@ -164,7 +165,7 @@ public class AuthServiceTests
             Email = user.Email,
             Password = "Senha123!",
             System = "INEXISTENTE"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Sistema não encontrado"));
@@ -188,7 +189,7 @@ public class AuthServiceTests
             Email = user.Email,
             Password = "Senha123!",
             System = "FIN"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("permissão nesse sistema"));
@@ -214,7 +215,7 @@ public class AuthServiceTests
             Email = user.Email,
             Password = "Senha123!",
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.NotNull(result);
         Assert.False(string.IsNullOrWhiteSpace(result.AccessToken));
@@ -222,6 +223,81 @@ public class AuthServiceTests
         Assert.Equal("u1", result.UserToken.Id);
         Assert.False(_notificador.TemNotificacao());
         _authRepositoryMock.Verify(x => x.SistemaExisteAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LogarUsuarioAsync_UsuarioComMultiplosSistemas_DeveIsolarClaimsPorSistemaEEmitirSubAudJti()
+    {
+        var user = new ApplicationUser { Id = "u1", UserName = "multi@teste.com", Email = "multi@teste.com", Nome = "Multi" };
+        _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
+        _signInManagerMock
+            .Setup(x => x.CheckPasswordSignInAsync(user, "Senha123!", true))
+            .ReturnsAsync(SignInResult.Success);
+        _authRepositoryMock
+            .Setup(x => x.ObterClaimsPorUsuarioAsync(user))
+            .ReturnsAsync(
+            [
+                new Claim("permission", "AUTH:LER"),
+                new Claim("permission", "AUTH:ESCREVER"),
+                new Claim("permission", "FIN:LER"),
+                new Claim("permission", "FIN:TRN_CRIAR")
+            ]);
+        _authRepositoryMock
+            .Setup(x => x.updateRefreshToken(It.IsAny<RefreshToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _sut.LogarUsuarioAsync(new LoginUserViewModel
+        {
+            Email = user.Email,
+            Password = "Senha123!",
+            System = "FIN"
+        });
+
+        Assert.NotNull(result);
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(result.AccessToken);
+        Assert.Equal("http://localhost:8080", jwt.Issuer);
+        Assert.Contains("FIN", jwt.Audiences);
+        Assert.Equal("u1", jwt.Subject);
+        Assert.False(string.IsNullOrWhiteSpace(jwt.Id));
+
+        var permissionClaims = jwt.Claims.Where(c => c.Type == "permission").Select(c => c.Value).ToList();
+        Assert.Equal(2, permissionClaims.Count);
+        Assert.All(permissionClaims, p => Assert.StartsWith("FIN:", p));
+        Assert.DoesNotContain(permissionClaims, p => p.StartsWith("AUTH:"));
+    }
+
+    [Fact]
+    public async Task LogarUsuarioAsync_SemIssuerConfigurado_DeveLancarInvalidOperationException()
+    {
+        var emptyConfig = new ConfigurationBuilder().Build();
+        var sutSemIssuer = new AuthService(
+            _authRepositoryMock.Object,
+            _notificador,
+            Options.Create(new RabbitSettings()),
+            _signInManagerMock.Object,
+            _messageBusMock.Object,
+            Options.Create(new FrontEndSettings { AllowedApps = ["http://localhost:5071"] }),
+            _jwksServiceMock.Object,
+            Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
+            _authQueryMock.Object,
+            emptyConfig);
+
+        var user = new ApplicationUser { Id = "u1", UserName = "admin@teste.com", Email = "admin@teste.com", Nome = "Admin" };
+        _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
+        _signInManagerMock
+            .Setup(x => x.CheckPasswordSignInAsync(user, "Senha123!", true))
+            .ReturnsAsync(SignInResult.Success);
+        _authRepositoryMock
+            .Setup(x => x.ObterClaimsPorUsuarioAsync(user))
+            .ReturnsAsync([new Claim("permission", "AUTH:LER")]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sutSemIssuer.LogarUsuarioAsync(new LoginUserViewModel
+            {
+                Email = user.Email,
+                Password = "Senha123!",
+                System = "AUTH"
+            }));
     }
 
     [Fact]
@@ -236,7 +312,7 @@ public class AuthServiceTests
             Email = "admin@teste.com",
             Password = "Senha123!",
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Erro no banco: Timeout no Postgres"));
@@ -254,7 +330,7 @@ public class AuthServiceTests
         {
             RefreshToken = token,
             System = system
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Refresh token inválido"));
@@ -277,7 +353,7 @@ public class AuthServiceTests
         {
             RefreshToken = expiredToken.Token.ToString(),
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.Null(result);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Refresh Token expirado"));
@@ -303,7 +379,7 @@ public class AuthServiceTests
         {
             RefreshToken = validToken.Token.ToString(),
             System = "AUTH"
-        }, "http", "localhost:8080");
+        });
 
         Assert.NotNull(result);
         Assert.NotEqual(validToken.Token.ToString(), result.RefreshToken);
@@ -362,7 +438,7 @@ public class AuthServiceTests
             ConfirmPassword = "Senha123!",
             System = "AUTH",
             Profile = "Admin"
-        });
+        }, isAdminRegistration: true);
 
         Assert.False(string.IsNullOrWhiteSpace(userId));
         _messageBusMock.Verify(
@@ -371,9 +447,55 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task AdicionarUsuarioAsync_AutoRegistroPublicoNoSistemaAuth_DeveBloquear()
+    {
+        var role = new ApplicationRole { Id = "role-auth-admin", Name = "Admin", SystemId = "sys-auth", AllowSelfRegistration = true };
+        _authRepositoryMock
+            .Setup(x => x.ObterRolePorSistemaENomeAsync("AUTH", "Admin"))
+            .ReturnsAsync(role);
+
+        var userId = await _sut.AdicionarUsuarioAsync(new RegisterUserViewModel
+        {
+            Nome = "Invasor",
+            Email = "invasor@teste.com",
+            Password = "Senha123!",
+            ConfirmPassword = "Senha123!",
+            System = "AUTH",
+            Profile = "Admin"
+        }, isAdminRegistration: false);
+
+        Assert.Null(userId);
+        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Auto-registro não permitido"));
+        _authRepositoryMock.Verify(x => x.AdicionarUsuarioAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AdicionarUsuarioAsync_AutoRegistroPublicoEmRoleNaoPublica_DeveBloquear()
+    {
+        var role = new ApplicationRole { Id = "role-fin-admin", Name = "Admin", SystemId = "sys-fin", AllowSelfRegistration = false };
+        _authRepositoryMock
+            .Setup(x => x.ObterRolePorSistemaENomeAsync("FIN", "Admin"))
+            .ReturnsAsync(role);
+
+        var userId = await _sut.AdicionarUsuarioAsync(new RegisterUserViewModel
+        {
+            Nome = "Invasor",
+            Email = "invasor@teste.com",
+            Password = "Senha123!",
+            ConfirmPassword = "Senha123!",
+            System = "FIN",
+            Profile = "Admin"
+        }, isAdminRegistration: false);
+
+        Assert.Null(userId);
+        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Auto-registro não permitido"));
+        _authRepositoryMock.Verify(x => x.AdicionarUsuarioAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task AdicionarUsuarioAsync_UsuarioExistenteSenhaDiferente_DeveBloquearVinculo()
     {
-        var role = new ApplicationRole { Id = "role-fin", Name = "Admin", SystemId = "sys-fin" };
+        var role = new ApplicationRole { Id = "role-fin", Name = "Admin", SystemId = "sys-fin", AllowSelfRegistration = true };
         var existing = new ApplicationUser { Id = "u1", Email = "u@teste.com", UserName = "u@teste.com", Nome = "User" };
 
         _authRepositoryMock.Setup(x => x.ObterRolePorSistemaENomeAsync("FIN", "Admin")).ReturnsAsync(role);
@@ -399,7 +521,7 @@ public class AuthServiceTests
     [Fact]
     public async Task AdicionarUsuarioAsync_UsuarioExistenteJaPossuiRole_DeveBloquearAntesDoRabbitMq()
     {
-        var role = new ApplicationRole { Id = "role-fin", Name = "Admin", SystemId = "sys-fin" };
+        var role = new ApplicationRole { Id = "role-fin", Name = "Admin", SystemId = "sys-fin", AllowSelfRegistration = true };
         var existing = new ApplicationUser { Id = "u1", Email = "u@teste.com", UserName = "u@teste.com", Nome = "User" };
 
         _authRepositoryMock.Setup(x => x.ObterRolePorSistemaENomeAsync("FIN", "Admin")).ReturnsAsync(role);
@@ -429,7 +551,7 @@ public class AuthServiceTests
     [Fact]
     public async Task AdicionarUsuarioAsync_FalhaRabbitMqEmNovoUsuario_DeveExecutarRollback()
     {
-        var role = new ApplicationRole { Id = "role-fin-user", Name = "Basico", SystemId = "sys-fin" };
+        var role = new ApplicationRole { Id = "role-fin-user", Name = "Basico", SystemId = "sys-fin", AllowSelfRegistration = true };
         var createdUser = new ApplicationUser { Id = "u-new", Email = "fin@teste.com", UserName = "fin@teste.com", Nome = "Fin" };
 
         _authRepositoryMock
@@ -446,7 +568,7 @@ public class AuthServiceTests
             .Setup(x => x.DeleteAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync(IdentityResult.Success);
 
-        var invalidValidation = new ValidationResult([new ValidationFailure("Email", "Erro no serviço consumidor")]);
+        var invalidValidation = new ValidationResult([new FluentValidation.Results.ValidationFailure("Email", "Erro no serviço consumidor")]);
         _messageBusMock
             .Setup(x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(It.IsAny<UsuarioRegistradoIntegrationEvent>()))
             .ReturnsAsync(new ResponseMessage(invalidValidation));
@@ -512,7 +634,8 @@ public class AuthServiceTests
         {
             Email = user.Email,
             Token = "tok-123",
-            Password = "NovaSenha123!"
+            Password = "NovaSenha123!",
+            ConfirmPassword = "NovaSenha123!"
         });
 
         Assert.True(result);
@@ -532,7 +655,8 @@ public class AuthServiceTests
         {
             Email = user.Email,
             Token = "tok-invalido",
-            Password = "NovaSenha123!"
+            Password = "NovaSenha123!",
+            ConfirmPassword = "NovaSenha123!"
         });
 
         Assert.False(result);

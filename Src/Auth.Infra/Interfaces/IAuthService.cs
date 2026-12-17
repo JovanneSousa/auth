@@ -11,12 +11,12 @@ public interface IAuthService
     /// <summary>
     /// Realiza a reemissão do jwt e rotação do refreshToken com base em um refreshToken válido.
     /// </summary>
-    Task<LoginResponseViewModel?> RefreshToken(RefreshTokenRequestViewModel request, string scheme, string host);
+    Task<LoginResponseViewModel?> RefreshToken(RefreshTokenRequestViewModel request);
 
     /// <summary>
     /// Realiza o cadastro de um novo usuário, validando se já existe e integrando com outros sistemas.
     /// </summary>
-    Task<string?> AdicionarUsuarioAsync(RegisterUserViewModel registerUser);
+    Task<string?> AdicionarUsuarioAsync(RegisterUserViewModel registerUser, bool isAdminRegistration = false);
 
     /// <summary>
     /// Remove um usuário da base de dados.
@@ -36,7 +36,7 @@ public interface IAuthService
     /// <summary>
     /// Valida credenciais, gera token JWT e verifica permissões de acesso ao sistema.
     /// </summary>
-    Task<LoginResponseViewModel?> LogarUsuarioAsync(LoginUserViewModel loginUser, string scheme, string host);
+    Task<LoginResponseViewModel?> LogarUsuarioAsync(LoginUserViewModel loginUser);
 
     /// <summary>
     /// Gera um token de redefinição de senha e dispara o evento de e-mail.
