@@ -1,11 +1,15 @@
 using Asp.Versioning.ApiExplorer;
 using Auth.Api.Configuration;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Data;
 using Auth.Infra.Identity;
+using Auth.Infra.Logging;
 using Jovanne.Jwks;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddLoggingConfig();
 
 // Add services to the container.
 
@@ -49,6 +53,7 @@ builder.AddApiVersioningConfig();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseObservabilityPipeline();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -78,6 +83,7 @@ app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthentication();
+app.UseMiddleware<Auth.Api.Middlewares.ActorLoggingMiddleware>();
 app.UseAuthorization();
 
 app.UseJwksDiscovery();
@@ -87,4 +93,20 @@ app.MapRazorPages();
 
 app.MapFallbackToFile("index.html");
 
-app.Run();
+var startupLogger = app.Services.GetRequiredService<IAppLogger<Program>>();
+try
+{
+    startupLogger.LogInformation(
+        "Iniciando Identix API no ambiente {Environment}",
+        SerilogLokiConfigurator.NormalizeEnvironment(app.Environment.EnvironmentName));
+    app.Run();
+}
+catch (Exception ex)
+{
+    startupLogger.LogCritical(ex, "Identix API encerrada inesperadamente durante a inicialização/execução");
+    throw;
+}
+finally
+{
+    SerilogLokiConfigurator.FlushAndClose();
+}

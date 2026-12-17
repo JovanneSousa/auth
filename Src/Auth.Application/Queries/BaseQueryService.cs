@@ -1,4 +1,5 @@
 ﻿using Auth.Application.Services;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Data;
 using Auth.Infra.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace Auth.Application.Queries
         private readonly ApplicationDbContext _context;
         public BaseQueryService(
             ApplicationDbContext context, 
-            INotificador notificador) : base(notificador)
+            INotificador notificador,
+            IAppLogger<BaseQueryService>? logger = null) : base(notificador, logger)
         {
             _context = context;
         }

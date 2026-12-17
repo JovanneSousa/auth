@@ -1,16 +1,20 @@
 ﻿using Auth.Domain.Entities;
 using Auth.Domain.Exceptions;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Interfaces;
+using Auth.Infra.Logging;
 
 namespace Auth.Application.Services
 {
     public abstract class BaseService
     {
         protected readonly INotificador _notificador;
+        protected readonly IAppLogger<BaseService> _baseLogger;
 
-        protected BaseService(INotificador notificador)
+        protected BaseService(INotificador notificador, IAppLogger<BaseService>? logger = null)
         {
             _notificador = notificador;
+            _baseLogger = logger ?? NullAppLogger<BaseService>.Instance;
         }
 
         protected async Task<T?> ExecuteAsync<T>(Func<Task<T>> action)
@@ -21,6 +25,7 @@ namespace Auth.Application.Services
             }
             catch (DatabaseException ex)
             {
+                _baseLogger.LogError(ex, "Erro de banco de dados capturado em {ServiceType}", GetType().Name);
                 return RetornaErroProcessamento<T>($"Erro no banco: {ex.Message}");
             }
         }

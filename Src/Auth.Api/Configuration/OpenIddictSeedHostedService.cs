@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Auth.Domain.Entities;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,7 @@ namespace Auth.Api.Configuration;
 public sealed class OpenIddictSeedHostedService(
     IServiceProvider serviceProvider,
     IHostEnvironment hostEnvironment,
-    ILogger<OpenIddictSeedHostedService> logger) : IHostedService
+    IAppLogger<OpenIddictSeedHostedService> logger) : IHostedService
 {
     private static readonly string[] DevOrigins =
     [

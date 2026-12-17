@@ -2,9 +2,11 @@
 using Auth.Domain.Entities;
 using Auth.Domain.Extensions;
 using Auth.Domain.Models;
+using Auth.Domain.Ports.Logging;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Identity;
 using Auth.Infra.Interfaces;
+using Auth.Infra.Logging;
 using Bus;
 using FluentValidation.Results;
 using Messages;
@@ -34,6 +36,7 @@ public class AuthService : BaseService, IAuthService
     private readonly IJwtService _jwksService;
     private readonly AppTokenSettings _appTokenSettings;
     private readonly IConfiguration _configuration;
+    private readonly IAppLogger<AuthService> _logger;
 
     public AuthService(
         IAuthRepository authRepository,
@@ -45,7 +48,8 @@ public class AuthService : BaseService, IAuthService
         IJwtService jwksService,
         IOptions<AppTokenSettings> appTokenSettings,
         IAuthQueryService authQuery,
-        IConfiguration configuration) : base(notificador)
+        IConfiguration configuration,
+        IAppLogger<AuthService>? logger = null) : base(notificador, logger)
     {
         _appTokenSettings = appTokenSettings.Value;
         _jwksService = jwksService;
@@ -55,6 +59,7 @@ public class AuthService : BaseService, IAuthService
         _frontUrl = settings.Value.AllowedApps.First();
         _authQuery = authQuery;
         _configuration = configuration;
+        _logger = logger ?? NullAppLogger<AuthService>.Instance;
     }
 
     public async Task<AuthUserViewModel?> ObterUsuarioPorId(string id)
@@ -76,7 +81,13 @@ public class AuthService : BaseService, IAuthService
             return RetornaErroProcessamento<string?>("Perfil não encontrado para o sistema informado!");
 
         if (!isAdminRegistration && (EhSistemaAuthLocal(registerUser.System) || !roleEntity.AllowSelfRegistration))
+        {
+            _logger.LogWarning(
+                "Tentativa bloqueada de auto-registro. System: {System}, Profile: {Profile}",
+                registerUser.System,
+                registerUser.Profile);
             return RetornaErroProcessamento<string?>("Auto-registro não permitido para o sistema ou perfil informado!");
+        }
 
         var usuarioExistente = 
             await _authRepository.ObterUsuarioPorEmailAsync(registerUser.Email);
@@ -123,7 +134,13 @@ public class AuthService : BaseService, IAuthService
             if (usuarioRegistrado == null || !usuarioRegistrado.ValidationResult.IsValid)
             {
                 if (novoUsuarioCriado)
+                {
+                    _logger.LogWarning(
+                        "Executando rollback compensatório de usuário após falha na integração externa. UserId: {UserId}, System: {System}",
+                        user.Id,
+                        registerUser.System);
                     await _authRepository.DeleteAsync(user);
+                }
 
                 return default;
             }
@@ -132,10 +149,25 @@ public class AuthService : BaseService, IAuthService
         if (!await SalvaUserRoles(user, roleEntity))
         {
             if (novoUsuarioCriado)
+            {
+                _logger.LogWarning(
+                    "Executando rollback compensatório de usuário após falha ao atribuir perfil. UserId: {UserId}, System: {System}, Profile: {Profile}",
+                    user.Id,
+                    registerUser.System,
+                    registerUser.Profile);
                 await _authRepository.DeleteAsync(user);
+            }
 
             return default;
         }
+
+        _logger.LogInformation(
+            "Usuário registrado/vinculado com sucesso. UserId: {UserId}, System: {System}, Profile: {Profile}, IsAdminRegistration: {IsAdminRegistration}, NewUserCreated: {NewUserCreated}",
+            user.Id,
+            registerUser.System,
+            registerUser.Profile,
+            isAdminRegistration,
+            novoUsuarioCriado);
 
         return user.Id;
     }
@@ -149,12 +181,25 @@ public class AuthService : BaseService, IAuthService
     {
         var user = await ExecuteAsync(async () => await _authRepository.ObterUsuarioPorEmailAsync(loginUser.Email));
         if (user == null || string.IsNullOrWhiteSpace(user.UserName))
+        {
+            _logger.LogWarning(
+                "Falha no login legado (usuário não encontrado). UserId: {UserId}, System: {System}",
+                "unknown",
+                loginUser.System);
             return RetornaErroProcessamento<LoginResponseViewModel?>("usuário ou senha incorretos!");
+        }
 
         var resultCorrectPass = await ExecuteAsync(async () => 
             await _signInManager.CheckPasswordSignInAsync(user, loginUser.Password, lockoutOnFailure: true));
         if (resultCorrectPass is null || !resultCorrectPass.Succeeded)
+        {
+            _logger.LogWarning(
+                "Falha no login legado. UserId: {UserId}, System: {System}, IsLockedOut: {IsLockedOut}",
+                user.Id,
+                loginUser.System,
+                resultCorrectPass?.IsLockedOut ?? false);
             return RetornaErroProcessamento<LoginResponseViewModel?>("usuário ou senha incorretos!");
+        }
 
         var normalizedSystem = NormalizarSistema(loginUser.System);
         var claims = await MountUserClaims(user, normalizedSystem);
@@ -166,6 +211,11 @@ public class AuthService : BaseService, IAuthService
 
         if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(refreshToken))
             return default;
+
+        _logger.LogInformation(
+            "Login legado concluído com sucesso. UserId: {UserId}, System: {System}",
+            user.Id,
+            normalizedSystem);
 
         return MontarLoginResponse(user, token, claims, refreshToken);
     }
@@ -187,6 +237,7 @@ public class AuthService : BaseService, IAuthService
         var resetLink = $"{_frontUrl}/auth?email={encodedEmail}&token={encodedToken}";
 
         await _messageBus.PublishAsync(GeraEmailEvent(data.Email, resetLink, user.Id));
+        _logger.LogInformation("Solicitação de redefinição de senha publicada. UserId: {UserId}", user.Id);
         return true;
     }
 
@@ -204,8 +255,12 @@ public class AuthService : BaseService, IAuthService
 
         var result = await _authRepository.ResetarSenha(user, data.Token, data.Password);
         if (!result.Succeeded)
+        {
+            _logger.LogWarning("Falha ao redefinir senha. UserId: {UserId}", user.Id);
             return RetornaErroProcessamento<bool>("Houve um erro atualizando a senha!");
+        }
 
+        _logger.LogInformation("Senha redefinida com sucesso. UserId: {UserId}", user.Id);
         return true;
     }
 
@@ -214,12 +269,18 @@ public class AuthService : BaseService, IAuthService
         if (string.IsNullOrEmpty(request.RefreshToken) || 
             string.IsNullOrEmpty(request.System) || 
             !Guid.TryParse(request.RefreshToken, out var parsedToken))
+        {
+            _logger.LogWarning("Tentativa de refresh token legado com payload inválido. System: {System}", request.System);
             return RetornaErroProcessamento<LoginResponseViewModel?>("Refresh token inválido");
+        }
 
         var tokenPersisted = await ExecuteAsync(async () => await _authRepository.getRefreshToken(parsedToken));
 
         if (tokenPersisted is null || !tokenPersisted.isValid())
+        {
+            _logger.LogWarning("Tentativa de refresh token legado inválido ou expirado. System: {System}", request.System);
             return RetornaErroProcessamento<LoginResponseViewModel?>("Refresh Token expirado");
+        }
 
         var user = await ExecuteAsync(async () => await _authRepository.ObterUsuarioPorEmailAsync(tokenPersisted.UserName));
         if (user is null)
@@ -235,6 +296,11 @@ public class AuthService : BaseService, IAuthService
 
         if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(newRefreshToken))
             return default;
+
+        _logger.LogInformation(
+            "Refresh token legado renovado com sucesso. UserId: {UserId}, System: {System}",
+            user.Id,
+            normalizedSystem);
 
         return MontarLoginResponse(user, token, claims, newRefreshToken);
     }
@@ -333,8 +399,13 @@ public class AuthService : BaseService, IAuthService
 
             return usuarioResult;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogError(
+                ex,
+                "Erro de integração via MessageBus ao registrar usuário. UserId: {UserId}, System: {System}",
+                usuario.Id,
+                registerUser.System);
             _notificador.Handle("Erro ao cadastrar usuário no sistema");
             return new ResponseMessage(
                     new ValidationResult(
@@ -436,13 +507,20 @@ public class AuthService : BaseService, IAuthService
     public async Task<bool> RemoverUsuarioAsync(string id)
     {
         var usuario = await _authRepository.ObterUsuarioPorIdAsync(id);
-        if(usuario is null)
+        if (usuario is null)
+        {
+            _logger.LogWarning("Tentativa de excluir usuário inexistente. TargetUserId: {TargetUserId}", id);
             return RetornaErroProcessamento<bool>("Usuario não encontrado!");
+        }
 
         var result = await _authRepository.DeleteAsync(usuario);
         if (result.Succeeded)
+        {
+            _logger.LogWarning("Usuário excluído com sucesso. TargetUserId: {TargetUserId}", usuario.Id);
             return true;
+        }
 
+        _logger.LogError("Falha ao excluir usuário no Identity. TargetUserId: {TargetUserId}", usuario.Id);
         return RetornaErroProcessamento<bool>("Houve um erro ao excluir o usuário!");
     }
 }

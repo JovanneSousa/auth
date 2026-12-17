@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -8,7 +9,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Auth.Api.Pages.Account;
 
 [AllowAnonymous]
-public sealed class LoginModel(SignInManager<ApplicationUser> signInManager) : PageModel
+public sealed class LoginModel(
+    SignInManager<ApplicationUser> signInManager,
+    IAppLogger<LoginModel> logger) : PageModel
 {
     [BindProperty]
     [Required(ErrorMessage = "O e-mail é obrigatório.")]
@@ -47,18 +50,43 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signInManager) : P
             return Page();
         }
 
+        var normalizedEmail = Email.Trim();
         var result = await signInManager.PasswordSignInAsync(
-            Email.Trim(),
+            normalizedEmail,
             Password,
             isPersistent: false,
             lockoutOnFailure: true);
 
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var user = await signInManager.UserManager.FindByEmailAsync(normalizedEmail);
+        var userId = user?.Id ?? "unknown";
+
         if (result.Succeeded)
         {
+            logger.LogInformation(
+                "Login interativo concluído com sucesso. UserId: {UserId}, RemoteIp: {RemoteIp}",
+                userId,
+                remoteIp);
+
             if (!string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl))
                 return LocalRedirect(ReturnUrl);
 
             return LocalRedirect("/");
+        }
+
+        if (result.IsLockedOut)
+        {
+            logger.LogWarning(
+                "Tentativa de login em conta bloqueada (lockout). UserId: {UserId}, RemoteIp: {RemoteIp}",
+                userId,
+                remoteIp);
+        }
+        else
+        {
+            logger.LogWarning(
+                "Falha de autenticação no login interativo. UserId: {UserId}, RemoteIp: {RemoteIp}",
+                userId,
+                remoteIp);
         }
 
         ErrorMessage = result.IsLockedOut

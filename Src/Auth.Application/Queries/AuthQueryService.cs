@@ -1,6 +1,7 @@
 ﻿using Auth.Application.DTOs;
 using Auth.Application.Extensions;
 using Auth.Application.Queries.Interfaces;
+using Auth.Domain.Ports.Logging;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Data;
 using Auth.Infra.Interfaces;
@@ -43,7 +44,8 @@ namespace Auth.Application.Queries
 
         public AuthQueryService(
             ApplicationDbContext context,
-            INotificador notificador) : base(context, notificador)
+            INotificador notificador,
+            IAppLogger<AuthQueryService>? logger = null) : base(context, notificador, logger)
         {
         }
 

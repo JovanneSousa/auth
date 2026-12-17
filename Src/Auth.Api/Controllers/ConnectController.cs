@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Claims;
 using Auth.Application.Services;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Identity;
 using Auth.Infra.Interfaces;
 using Microsoft.AspNetCore;
@@ -22,7 +23,8 @@ public sealed class ConnectController(
     SignInManager<ApplicationUser> signInManager,
     IAuthRepository authRepository,
     IOpenIddictApplicationManager applicationManager,
-    IOpenIddictScopeManager scopeManager) : Controller
+    IOpenIddictScopeManager scopeManager,
+    IAppLogger<ConnectController> logger) : Controller
 {
     [HttpGet("~/connect/authorize")]
     [HttpPost("~/connect/authorize")]
@@ -84,6 +86,12 @@ public sealed class ConnectController(
         if (errorResult is not null)
             return errorResult;
 
+        logger.LogInformation(
+            "Autorização OIDC concedida. UserId: {UserId}, ClientId: {ClientId}, Scopes: {Scopes}",
+            user.Id,
+            request.ClientId,
+            string.Join(" ", scopes));
+
         return SignIn(principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
@@ -105,6 +113,12 @@ public sealed class ConnectController(
 
             if (user is null || !await signInManager.CanSignInAsync(user))
             {
+                logger.LogWarning(
+                    "Troca de token OAuth2 recusada (invalid_grant). UserId: {UserId}, ClientId: {ClientId}, GrantType: {GrantType}",
+                    userId ?? "unknown",
+                    request.ClientId,
+                    request.GrantType);
+
                 return Forbid(
                     authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
                     properties: new AuthenticationProperties(new Dictionary<string, string?>
@@ -119,6 +133,13 @@ public sealed class ConnectController(
             var (principal, errorResult) = await BuildUserPrincipalAsync(user, scopes, resources, Errors.InvalidGrant);
             if (errorResult is not null)
                 return errorResult;
+
+            logger.LogInformation(
+                "Token OAuth2 emitido. UserId: {UserId}, ClientId: {ClientId}, GrantType: {GrantType}, Scopes: {Scopes}",
+                user.Id,
+                request.ClientId,
+                request.GrantType,
+                string.Join(" ", scopes));
 
             return SignIn(principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
@@ -142,6 +163,11 @@ public sealed class ConnectController(
             identity.SetScopes(scopes);
             identity.SetResources(resources);
             identity.SetDestinations(_ => [Destinations.AccessToken]);
+
+            logger.LogInformation(
+                "Token OAuth2 (client_credentials) emitido. ClientId: {ClientId}, Scopes: {Scopes}",
+                request.ClientId,
+                string.Join(" ", scopes));
 
             return SignIn(new ClaimsPrincipal(identity), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
@@ -198,7 +224,10 @@ public sealed class ConnectController(
     [IgnoreAntiforgeryToken]
     public async Task<IActionResult> EndSession()
     {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.GetClaim(Claims.Subject);
         await signInManager.SignOutAsync();
+
+        logger.LogInformation("Sessão OIDC encerrada (endsession). UserId: {UserId}", userId ?? "unknown");
 
         return SignOut(
             authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -230,6 +259,10 @@ public sealed class ConnectController(
         if (!permissionsResult.HasAccess)
         {
             var denied = string.Join(", ", permissionsResult.DeniedResources);
+            logger.LogWarning(
+                "Acesso OIDC negado por falta de permissão nos recursos solicitados. UserId: {UserId}, DeniedResources: {DeniedResources}",
+                user.Id,
+                denied);
             var forbid = Forbid(
                 authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
                 properties: new AuthenticationProperties(new Dictionary<string, string?>
