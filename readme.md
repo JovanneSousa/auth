@@ -11,13 +11,13 @@ O **Auth** é o serviço central de identidade de um ecossistema distribuído (e
 1. **Emissão de Tokens (JWKS):** Gera tokens JWT assinados assimetricamente (`Jovanne.Jwks` + `NetDevPack.Security.Jwt`), com endpoint de descoberta JWKS para validação pelos demais serviços.
 2. **Sincronização de Usuários:** Ao registrar um novo usuário, notifica os sistemas dependentes via **RabbitMQ** (`Jovane.MessageBus`, padrão Request/Response) para garantir consistência.
 3. **Controle de Acesso:** Gerencia permissões granulares no formato `SISTEMA:ACAO` (ex.: `AUTH:LER`, `FIN:TRN_CRIAR`).
-4. **Painel Administrativo (`Auth.Client`):** Frontend em Blazor WebAssembly + MudBlazor para gestão de usuários, sistemas, roles e claims.
+4. **Painel Administrativo (`Identix.Client`):** Frontend em Blazor WebAssembly + MudBlazor para gestão de usuários, sistemas, roles e claims.
 
 ---
 
 ## 🚀 Tecnologias
 
-- **.NET 10** (`Auth.Api`, `Auth.Application`, `Auth.Domain`, `Auth.Infra`, `Auth.Client`)
+- **.NET 10** (`Identix.API`, `Identix.Application`, `Identix.Domain`, `Identix.Infra`, `Identix.Client`)
 - **ASP.NET Core Identity + Entity Framework Core + PostgreSQL (`Npgsql`)**
 - **Dapper** (consultas de leitura otimizadas)
 - **Jovanne.Jwks & NetDevPack.Security.Jwt** (gestão de chaves e JWT)
@@ -66,15 +66,15 @@ O **Auth** é o serviço central de identidade de um ecossistema distribuído (e
 1. Certifique-se de que **PostgreSQL** e **RabbitMQ** estejam ativos e configurados em `appsettings.Development.json` (incluindo `ConnectionStrings:DefaultConnection` e `FrontEndSettings:AllowedApps`).
 2. Aplique as migrations:
    ```powershell
-   dotnet ef database update --project Src/Auth.Infra --startup-project Src/Auth.Api
+   dotnet ef database update --project Src/Identix.Infra --startup-project Src/Identix.API
    ```
 3. Inicie a API:
    ```powershell
-   dotnet run --project Src/Auth.Api/Auth.Api.csproj
+   dotnet run --project Src/Identix.API/Identix.API.csproj
    ```
 4. *(Opcional)* Inicie o painel Blazor WebAssembly:
    ```powershell
-   dotnet run --project Src/Auth.Client/Auth.Client.csproj
+   dotnet run --project Src/Identix.Client/Identix.Client.csproj
    ```
 
 ---

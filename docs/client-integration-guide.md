@@ -19,7 +19,7 @@ O Auth IdP opera sobre **OpenIddict** e publica automaticamente seus metadados e
 
 ---
 
-### 1.1 Pré-requisitos no Painel Admin (`Auth.Client`)
+### 1.1 Pré-requisitos no Painel Admin (`Identix.Client`)
 
 1. **Cadastrar o Sistema (API Resource) em `/sistemas`:**
    - Crie o sistema (ex.: `FIN`). O Auth cria automaticamente o scope OAuth2 `fin.api` associado ao resource/audience `FIN`.
@@ -137,6 +137,6 @@ Execute somente após confirmar que **todas** as APIs satélites (ex.: `Fin-API`
 
 - [ ] Remover `POST /api/v1/auth/login` e `POST /api/v1/auth/refresh-token` do `AuthController` e seus métodos em `AuthService`.
 - [ ] Remover `AddJovanneJwksFull` e `UseJwksDiscovery()` do `Program.cs`.
-- [ ] Remover os pacotes `Jovanne.Jwks` (`Auth.Api.csproj`) e `NetDevPack.Security.Jwt.Store.EntityFrameworkCore` (`Auth.Infra.csproj`).
+- [ ] Remover os pacotes `Jovanne.Jwks` (`Identix.API.csproj`) e `NetDevPack.Security.Jwt.Store.EntityFrameworkCore` (`Identix.Infra.csproj`).
 - [ ] Remover `ISecurityKeyContext`, `DbSet<KeyMaterial> SecurityKeys` e `DbSet<RefreshToken> RefreshTokens` do `ApplicationDbContext` e gerar migration de limpeza.
-- [ ] Manter apenas o atributo/política de autorização de claims `"permission"` localmente em `Auth.Api` (sem dependência externa de `Jovanne.Jwks`).
+- [ ] Manter apenas o atributo/política de autorização de claims `"permission"` localmente em `Identix.API` (sem dependência externa de `Jovanne.Jwks`).

@@ -13,38 +13,38 @@ Serviço central de **Identidade e Autenticação (OAuth 2.0 / OIDC IdP)** para 
 - **Permissões granulares:** Claims do tipo `"permission"` no formato `SISTEMA:ACAO` (ex.: `AUTH:LER`, `AUTH:ESCREVER`, `AUTH:EXCLUIR`, `FIN:TRN_CRIAR`), isoladas por recurso/scope no `access_token` (`JWS / RFC 9068`).
 - **Persistência:** PostgreSQL via **EF Core** (Identity, OpenIddict, `SystemEntity`, legado JWKS/RefreshToken) e **Dapper** (consultas de leitura complexas).
 - **Mensageria:** RabbitMQ via `Jovane.MessageBus` (Request/Response no registro de usuário; Pub/Sub na recuperação de senha).
-- **Frontend:** Blazor WebAssembly + MudBlazor (`Auth.Client`), autenticado via **Authorization Code + PKCE** (`AddOidcAuthentication`, sem `localStorage`), servido estaticamente pela `Auth.Api` em produção (`Dockerfile`).
+- **Frontend:** Blazor WebAssembly + MudBlazor (`Identix.Client`), autenticado via **Authorization Code + PKCE** (`AddOidcAuthentication`, sem `localStorage`), servido estaticamente pela `Identix.API` em produção (`Dockerfile`).
 
 ---
 
-## 2. Estrutura da Solution (`auth.sln`)
+## 2. Estrutura da Solution (`Identix.sln`)
 
 | Projeto | Responsabilidade | Observações |
 | :--- | :--- | :--- |
-| `Src/Auth.Api` | Entry point, OpenIddict Server/Validation, `ConnectController`, `/Account/Login` (Razor Page), Controllers `v1`/`v2`, Swagger, Host Blazor | `net10.0`. Requer `DefaultConnection`, `FrontEndSettings:AllowedApps`, `JwtSettings:Issuer` e (em Prod) `OAuthSettings` (X.509). |
-| `Src/Auth.Application` | Regras de negócio (`Services`), `OidcClaimsHelper`, leitura (`Queries` com Dapper), DTOs e Extensions | Usa `INotificador` (Notification Pattern) via `BaseService` / `BaseQueryService`. |
-| `Src/Auth.Domain` | Entidades, `OAuthSettings`, `AppTokenSettings`, ViewModels (`OAuthClientViewModels`, etc.) e Exceptions | `Interfaces/**` é excluído no `.csproj`. |
-| `Src/Auth.Infra` | `ApplicationDbContext` (Identity + OpenIddict), `ApplicationUser`, `ApplicationRole` (`AllowSelfRegistration`), Repositórios, `Notificador`, Migrations | Contém `IOAuthScopeSyncService` para sincronizar `SystemEntity` ↔ scopes OpenIddict. |
-| `Src/Auth.Client` | UI administrativa em Blazor WASM + MudBlazor (`Users`, `Systems`, `OAuthClients`, `Authentication`) | Usa `AddOidcAuthentication` (PKCE) + `AuthorizationMessageHandler`. Em Dev aponta para `http://localhost:5071`. |
-| `Tests/Auth.UnitTests` | Projeto de testes unitários (`xUnit` + `Moq`) | Cobre `AuthService`, `SystemService`, `OidcClaimsHelper` e extensões de domínio (60 testes). |
+| `Src/Identix.API` | Entry point, OpenIddict Server/Validation, `ConnectController`, `/Account/Login` (Razor Page), Controllers `v1`/`v2`, Swagger, Host Blazor | `net10.0`. Requer `DefaultConnection`, `FrontEndSettings:AllowedApps`, `JwtSettings:Issuer` e (em Prod) `OAuthSettings` (X.509). |
+| `Src/Identix.Application` | Regras de negócio (`Services`), `OidcClaimsHelper`, leitura (`Queries` com Dapper), DTOs e Extensions | Usa `INotificador` (Notification Pattern) via `BaseService` / `BaseQueryService`. |
+| `Src/Identix.Domain` | Entidades, `OAuthSettings`, `AppTokenSettings`, ViewModels (`OAuthClientViewModels`, etc.) e Exceptions | `Interfaces/**` é excluído no `.csproj`. |
+| `Src/Identix.Infra` | `ApplicationDbContext` (Identity + OpenIddict), `ApplicationUser`, `ApplicationRole` (`AllowSelfRegistration`), Repositórios, `Notificador`, Migrations | Contém `IOAuthScopeSyncService` para sincronizar `SystemEntity` ↔ scopes OpenIddict. |
+| `Src/Identix.Client` | UI administrativa em Blazor WASM + MudBlazor (`Users`, `Systems`, `OAuthClients`, `Authentication`) | Usa `AddOidcAuthentication` (PKCE) + `AuthorizationMessageHandler`. Em Dev aponta para `http://localhost:5071`. |
+| `Tests/Identix.UnitTests` | Projeto de testes unitários (`xUnit` + `Moq`) | Cobre `AuthService`, `SystemService`, `OidcClaimsHelper` e extensões de domínio (60 testes). |
 
 ---
 
 ## 3. Arquivos Essenciais para Leitura (Antes de Alterar Código)
 
 1. **Bootstrap, OpenIddict & Segurança HTTP:**
-   - `Src/Auth.Api/Program.cs` — Pipeline HTTP, `ForwardedHeaders`, HSTS/HTTPS, Swagger multi-versão (`v1`/`v2`).
-   - `Src/Auth.Api/Configuration/OpenIddictConfig.cs` — Endpoints `/connect/*`, fluxos, TTLs, certificados X.509 e validação padrão.
-   - `Src/Auth.Api/Configuration/OpenIddictSeedHostedService.cs` — Seed idempotente do client `auth-client` e scopes `<sistema>.api`.
-   - `Src/Auth.Api/Configuration/ApiVersioningConfig.cs` — Versionamento URL Path + Swagger.
+   - `Src/Identix.API/Program.cs` — Pipeline HTTP, `ForwardedHeaders`, HSTS/HTTPS, Swagger multi-versão (`v1`/`v2`).
+   - `Src/Identix.API/Configuration/OpenIddictConfig.cs` — Endpoints `/connect/*`, fluxos, TTLs, certificados X.509 e validação padrão.
+   - `Src/Identix.API/Configuration/OpenIddictSeedHostedService.cs` — Seed idempotente do client `auth-client` e scopes `<sistema>.api`.
+   - `Src/Identix.API/Configuration/ApiVersioningConfig.cs` — Versionamento URL Path + Swagger.
 2. **Endpoints OIDC & APIs `v1`/`v2`:**
-   - `Src/Auth.Api/Controllers/ConnectController.cs` — `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/endsession`.
-   - `Src/Auth.Api/Pages/Account/Login.cshtml*` — Login centralizado no IdP (Cookie Identity).
-   - `Src/Auth.Api/Controllers/V2/OAuthClientsController.cs` & `Services/OAuthManagementService.cs` — CRUD de Clients e Scopes OAuth2.
-   - `Src/Auth.Api/Controllers/AuthController.cs` & `SistemaController.cs` — API `v1` com permissões granulares (`AUTH:LER`, `AUTH:ESCREVER`, `AUTH:EXCLUIR`) e depreciação de `login`/`refresh-token`.
+   - `Src/Identix.API/Controllers/ConnectController.cs` — `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/endsession`.
+   - `Src/Identix.API/Pages/Account/Login.cshtml*` — Login centralizado no IdP (Cookie Identity).
+   - `Src/Identix.API/Controllers/V2/OAuthClientsController.cs` & `Services/OAuthManagementService.cs` — CRUD de Clients e Scopes OAuth2.
+   - `Src/Identix.API/Controllers/AuthController.cs` & `SistemaController.cs` — API `v1` com permissões granulares (`AUTH:LER`, `AUTH:ESCREVER`, `AUTH:EXCLUIR`) e depreciação de `login`/`refresh-token`.
 3. **Regras de Negócio & Consultas:**
-   - `Src/Auth.Application/Services/OidcClaimsHelper.cs`, `AuthService.cs`, `SystemService.cs`.
-   - `Src/Auth.Application/Queries/AuthQueryService.cs` e `SystemQueryService.cs`.
+   - `Src/Identix.Application/Services/OidcClaimsHelper.cs`, `AuthService.cs`, `SystemService.cs`.
+   - `Src/Identix.Application/Queries/AuthQueryService.cs` e `SystemQueryService.cs`.
 
 ---
 
@@ -71,17 +71,17 @@ Serviço central de **Identidade e Autenticação (OAuth 2.0 / OIDC IdP)** para 
 
 ```powershell
 # Restaurar, compilar e rodar testes unitários
-dotnet build auth.sln
-dotnet test Tests/Auth.UnitTests/Auth.UnitTests.csproj
+dotnet build Identix.sln
+dotnet test Tests/Identix.UnitTests/Identix.UnitTests.csproj
 
 # Executar a API (Swagger v1/v2 em /swagger no ambiente Development)
-dotnet run --project Src/Auth.Api/Auth.Api.csproj
+dotnet run --project Src/Identix.API/Identix.API.csproj
 
 # Executar o Client Blazor WASM (autentica via PKCE contra http://localhost:5071)
-dotnet run --project Src/Auth.Client/Auth.Client.csproj
+dotnet run --project Src/Identix.Client/Identix.Client.csproj
 
 # Aplicar migrations no PostgreSQL
-dotnet ef database update --project Src/Auth.Infra --startup-project Src/Auth.Api
+dotnet ef database update --project Src/Identix.Infra --startup-project Src/Identix.API
 ```
 
 ---

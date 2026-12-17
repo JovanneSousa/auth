@@ -11,13 +11,13 @@
 - [ ] `release` (Consolidação `preview` -> `main`)
 
 ## 🔄 Fluxos e Camadas Impactadas
-<!-- Ex: Auth.Api (AuthController), Auth.Application (AuthService), Auth.Infra, Auth.Client -->
+<!-- Ex: Identix.API (AuthController), Identix.Application (AuthService), Identix.Infra, Identix.Client -->
 - 
 
 ## 🧪 Como foi testado
-<!-- Descreva os testes executados (unitários, Swagger, auth.http, Docker, Blazor Client). -->
-- [ ] Build da solution (`dotnet build auth.sln`) sem erros
-- [ ] Testado manualmente (Swagger / `auth.http` / Blazor Client)
+<!-- Descreva os testes executados (unitários, Swagger, identix.http, Docker, Blazor Client). -->
+- [ ] Build da solution (`dotnet build Identix.sln`) sem erros
+- [ ] Testado manualmente (Swagger / `identix.http` / Blazor Client)
 - [ ] Testes automatizados (`dotnet test`) *(quando aplicável)*
 
 ## ⚠️ Notas de Deploy / Breaking Changes

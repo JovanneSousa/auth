@@ -1,6 +1,6 @@
 # Mapeamento de Fluxos e Arquitetura — Auth
 
-Este documento detalha os fluxos existentes na solution `auth.sln`, suas camadas, integrações externas e pontos de atenção.
+Este documento detalha os fluxos existentes na solution `Identix.sln`, suas camadas, integrações externas e pontos de atenção.
 
 ---
 
@@ -8,10 +8,10 @@ Este documento detalha os fluxos existentes na solution `auth.sln`, suas camadas
 
 ```mermaid
 flowchart LR
-    Client["Auth.Client (Blazor WASM + OIDC PKCE)"] -->|Authorization Code + PKCE / API v1 & v2| Api["Auth.Api (OpenIddict + Controllers v1/v2 + /Account/Login)"]
+    Client["Identix.Client (Blazor WASM + OIDC PKCE)"] -->|Authorization Code + PKCE / API v1 & v2| Api["Identix.API (OpenIddict + Controllers v1/v2 + /Account/Login)"]
     External["APIs Satélites (ex: Fin-API)"] -->|OIDC Discovery + JWKS / Introspect| Api
-    Api --> App["Auth.Application (Services + OidcClaimsHelper + Dapper)"]
-    App -->|Escrita / Identity / OpenIddict| Infra["Auth.Infra (Repositories + EF Core)"]
+    Api --> App["Identix.Application (Services + OidcClaimsHelper + Dapper)"]
+    App -->|Escrita / Identity / OpenIddict| Infra["Identix.Infra (Repositories + EF Core)"]
     App -->|Leitura SQL| PG[(PostgreSQL)]
     Infra --> PG
     App -->|Request/Response & Pub/Sub| RMQ[(RabbitMQ / Jovane.MessageBus)]
@@ -23,8 +23,8 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant U as Usuário / Browser
-    participant App as App Cliente (ex: Auth.Client)
-    participant IdP as Auth.Api (/connect/* & /Account/Login)
+    participant App as App Cliente (ex: Identix.Client)
+    participant IdP as Identix.API (/connect/* & /Account/Login)
     participant DB as PostgreSQL (Identity + OpenIddict)
 
     App->>U: Redireciona para /connect/authorize (PKCE S256, scope=openid profile email offline_access auth.api)
@@ -155,11 +155,11 @@ sequenceDiagram
 
 ---
 
-## 8. Fluxo do Frontend (`Src/Auth.Client`)
+## 8. Fluxo do Frontend (`Src/Identix.Client`)
 
 - **Tecnologia:** Blazor WebAssembly + MudBlazor.
 - **Comunicação:** `ApiService` (`IApiService`) encapsula `HttpClient` deserializando `ResponsePayload<T>` e `ResponseError<string[]>` para `ApiResult<T>`.
 - **Páginas principais:**
   - `Pages/Users.razor` + `Dialogs/CreateUserDialog.razor`, `DetailUserDialog.razor`
   - `Pages/Systems.razor` + `Dialogs/CreateSystemDialog.razor`, `SistemaDialog.razor`, `CreateRoleDialog.razor`, `RoleDialog.razor`
-- **Hospedagem:** Em produção (`Dockerfile`), o build do `Auth.Client` é copiado para `./wwwroot` da `Auth.Api` e servido via `UseStaticFiles()` + `MapFallbackToFile("index.html")`.
+- **Hospedagem:** Em produção (`Dockerfile`), o build do `Identix.Client` é copiado para `./wwwroot` da `Identix.API` e servido via `UseStaticFiles()` + `MapFallbackToFile("index.html")`.
