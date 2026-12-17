@@ -61,13 +61,19 @@ namespace fin_api.Controllers
             CustomResponse(await _authService.RemoverUsuarioAsync(id));
 
         /// <summary>
-        /// Realiza a autenticação do usuário e retorna um token JWT.
+        /// [Legado v1 — Depreciado] Realiza a autenticação do usuário e retorna um token JWT.
+        /// Prefira o fluxo OAuth 2.0 / OIDC via /connect/authorize + /connect/token.
         /// </summary>
         /// <param name="loginUser">Credenciais de acesso e sistema alvo.</param>
         /// <returns>Objeto contendo o token de acesso gerado.</returns>
         [HttpPost("login")]
-        public async Task<ActionResult> Login(LoginUserViewModel loginUser) =>
-            CustomResponse(new { token = await _authService.LogarUsuarioAsync(loginUser) });
+        [Obsolete("Endpoint legado v1. Migre para o fluxo OAuth 2.0 / OIDC (/.well-known/openid-configuration).")]
+        public async Task<ActionResult> Login(LoginUserViewModel loginUser)
+        {
+            Response.Headers["Deprecation"] = "true";
+            Response.Headers.Append("Link", "</.well-known/openid-configuration>; rel=\"successor-version\"");
+            return CustomResponse(new { token = await _authService.LogarUsuarioAsync(loginUser) });
+        }
 
         /// <summary>
         /// Endpoint de verificação de integridade da API.
@@ -116,12 +122,18 @@ namespace fin_api.Controllers
             => CustomResponse(await _authService.ObterUsuarioPorId(id));
 
         /// <summary>
-        /// Retorna um novo par de tokens (JWT + RefreshToken) com base em um refreshToken válido.
+        /// [Legado v1 — Depreciado] Retorna um novo par de tokens (JWT + RefreshToken) com base em um refreshToken válido.
+        /// Prefira POST /connect/token com grant_type=refresh_token.
         /// </summary>
         /// <param name="refreshTokenViewModel">refresh token e sistema.</param>
         /// <returns>Objeto contendo o token de acesso e refresh token gerados.</returns>
         [HttpPost("refresh-token")]
-        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestViewModel refreshTokenViewModel) =>
-            CustomResponse(new { token = await _authService.RefreshToken(refreshTokenViewModel) });
+        [Obsolete("Endpoint legado v1. Migre para POST /connect/token (grant_type=refresh_token).")]
+        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestViewModel refreshTokenViewModel)
+        {
+            Response.Headers["Deprecation"] = "true";
+            Response.Headers.Append("Link", "</.well-known/openid-configuration>; rel=\"successor-version\"");
+            return CustomResponse(new { token = await _authService.RefreshToken(refreshTokenViewModel) });
+        }
     }
 }
