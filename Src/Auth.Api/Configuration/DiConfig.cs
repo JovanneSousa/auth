@@ -1,4 +1,5 @@
-﻿using Auth.Application.Queries;
+﻿using Auth.Api.Services;
+using Auth.Application.Queries;
 using Auth.Application.Queries.Interfaces;
 using Auth.Application.Services;
 using Auth.Infra.Interfaces;
@@ -21,6 +22,8 @@ public static class DiConfig
         // Services
         builder.Services.AddScoped<IAuthService, AuthService>();
         builder.Services.AddScoped<ISystemService, SystemService>();
+        builder.Services.AddScoped<OAuthManagementService>();
+        builder.Services.AddScoped<IOAuthScopeSyncService>(sp => sp.GetRequiredService<OAuthManagementService>());
 
         // Querys
         builder.Services.AddScoped<ISystemQueryService, SystemQueryService>();

@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Auth.Domain.Entities;
+using Auth.Domain.Extensions;
 using Auth.Infra.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -48,6 +49,14 @@ public static class OpenIddictConfig
 
                 options.AllowRefreshTokenFlow();
                 options.AllowClientCredentialsFlow();
+
+                var tokenSettings = builder.Configuration
+                    .GetSection("AppTokenSettings")
+                    .Get<AppTokenSettings>() ?? new AppTokenSettings();
+
+                options.SetAccessTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.AccessTokenExpirationMinutes)))
+                       .SetIdentityTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.IdentityTokenExpirationMinutes)))
+                       .SetRefreshTokenLifetime(TimeSpan.FromDays(Math.Max(1, tokenSettings.RefreshTokenExpiration)));
 
                 options.RegisterScopes(
                     Scopes.OpenId,
