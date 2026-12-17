@@ -1,6 +1,55 @@
-@auth_HostAddress = http://localhost:5071
+@host = http://localhost:5071
+@accessToken = SEU_ACCESS_TOKEN_AQUI
+@clientId = seu-client-confidencial
+@clientSecret = seu-client-secret
 
-GET {{auth_HostAddress}}/weatherforecast/
+### 1. OIDC Discovery Document
+GET {{host}}/.well-known/openid-configuration
 Accept: application/json
 
-###
+### 2. JWKS (Chaves Públicas OpenIddict)
+GET {{host}}/.well-known/jwks.json
+Accept: application/json
+
+### 3. Health Check
+GET {{host}}/api/v1/auth/health
+
+### 4. Client Credentials (M2M)
+POST {{host}}/connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id={{clientId}}&client_secret={{clientSecret}}&scope=auth.api
+
+### 5. UserInfo (OIDC)
+GET {{host}}/connect/userinfo
+Authorization: Bearer {{accessToken}}
+
+### 6. Token Introspection (RFC 7662 — Cliente Confidencial)
+POST {{host}}/connect/introspect
+Content-Type: application/x-www-form-urlencoded
+
+token={{accessToken}}&client_id={{clientId}}&client_secret={{clientSecret}}
+
+### 7. Token Revocation (RFC 7009)
+POST {{host}}/connect/revoke
+Content-Type: application/x-www-form-urlencoded
+
+token={{accessToken}}&client_id={{clientId}}&client_secret={{clientSecret}}
+
+### 8. API v2 — Listar Clients OAuth2
+GET {{host}}/api/v2/oauth/clients
+Authorization: Bearer {{accessToken}}
+
+### 9. API v2 — Listar Scopes OAuth2
+GET {{host}}/api/v2/oauth/scopes
+Authorization: Bearer {{accessToken}}
+
+### 10. [Legado v1 — Depreciado] Login
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@empresa.com",
+  "password": "Password@123",
+  "system": "AUTH"
+}

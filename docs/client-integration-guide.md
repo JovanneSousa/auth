@@ -1,326 +1,142 @@
-# Guia de Integração para Aplicações Clientes — Auth API
+# Guia de Integração para Aplicações Clientes — Auth API (OAuth 2.0 / OIDC)
 
-Este documento descreve como integrar um novo sistema (Frontend Web/Mobile e Backend satélite) ao serviço central de autenticação (**Auth API**), detalhando os pré-requisitos, fluxos e contratos JSON de **Login**, **Refresh Token**, **Criação/Vínculo de Usuário** e **Recuperação/Redefinição de Senha**.
-
----
-
-## 1. Pré-requisitos (Configuração do Novo Sistema)
-
-Antes de integrar um aplicativo cliente (ex.: sistema `FIN` ou `CRM`), realize os seguintes passos:
-
-1. **Cadastrar o Sistema no Painel Admin (`Auth.Client` em `/sistemas`):**
-   - Crie o sistema informando **Nome** (ex.: `FIN`) e **URL** (ex.: `https://fin.seudominio.com`).
-2. **Criar Perfis (Roles) e Permissões (Claims):**
-   - Dentro do sistema criado, adicione ao menos uma **Role** (ex.: `Basico`, `Admin`).
-   - Adicione as **Claims** na role seguindo obrigatoriamente o padrão **`SISTEMA:ACAO`** (sempre em maiúsculas):
-     - Exemplos: `FIN:LER`, `FIN:TRN_CRIAR`, `CRM:CLIENTE_EDITAR`.
-   - ⚠️ **Regra de Login:** Para que um usuário consiga fazer login em um sistema (`"system": "FIN"`), o perfil dele deve possuir **ao menos uma claim** do tipo `"permission"` começando com `"FIN:"`.
-3. **Configurar CORS na Auth API:**
-   - Adicione a URL do frontend cliente no array `FrontEndSettings:AllowedApps` (ou variáveis `FrontEndSettings__AllowedApps__0`, `FrontEndSettings__AllowedApps__1`, etc.).
+Este documento descreve como integrar aplicações frontend (**SPA / Blazor / Mobile**), APIs satélites (**ex.: `Fin-API`**) e serviços **Machine-to-Machine (M2M)** ao serviço central de identidade (**Auth IdP**).
 
 ---
 
-## 2. Padrão de Resposta da API (Envelope)
+## 1. Padrão Recomendado — OAuth 2.0 / OpenID Connect 1.0
 
-Todos os endpoints da Auth API utilizam o mesmo envelope JSON:
+O Auth IdP opera sobre **OpenIddict** e publica automaticamente seus metadados e chaves públicas nos endpoints padrão:
 
-### Sucesso (`HTTP 200 OK`)
-```json
-{
-  "success": true,
-  "data": { ... }
-}
-```
-
-### Erro de Negócio ou Validação (`HTTP 400 Bad Request`)
-```json
-{
-  "success": false,
-  "errors": [
-    "usuário ou senha incorretos!"
-  ]
-}
-```
+- **OIDC Discovery:** `GET {AUTH_URL}/.well-known/openid-configuration`
+- **JWKS (Chaves Públicas):** `GET {AUTH_URL}/.well-known/jwks.json`
+- **Authorization:** `GET/POST {AUTH_URL}/connect/authorize` (Authorization Code + PKCE `S256` obrigatório)
+- **Token:** `POST {AUTH_URL}/connect/token` (`authorization_code`, `refresh_token`, `client_credentials`)
+- **UserInfo:** `GET {AUTH_URL}/connect/userinfo`
+- **Revocation:** `POST {AUTH_URL}/connect/revoke`
+- **Introspection:** `POST {AUTH_URL}/connect/introspect` (apenas clientes confidenciais autorizados)
+- **End Session (Logout SSO):** `GET/POST {AUTH_URL}/connect/endsession`
 
 ---
 
-## 3. Contratos dos Endpoints (`/api/auth`)
+### 1.1 Pré-requisitos no Painel Admin (`Auth.Client`)
 
-### 3.1 Login — `POST /api/auth/login`
-
-Autentica o usuário, valida se ele possui permissão para o sistema informado e emite um par `accessToken` (JWT assinado via JWKS, válido por **1 hora**) + `refreshToken`.
-
-#### Request (`application/json`)
-| Campo | Tipo | Obrigatório | Regras de Validação |
-| :--- | :--- | :---: | :--- |
-| `email` | `string` | Sim | Formato de e-mail válido |
-| `password` | `string` | Sim | Entre `6` e `100` caracteres |
-| `system` | `string` | Sim | Identificador/prefixo do sistema (ex.: `"FIN"`) |
-
-```json
-{
-  "email": "usuario@empresa.com",
-  "password": "Password@123",
-  "system": "FIN"
-}
-```
-
-#### Response `200 OK`
-> **Atenção:** O objeto de sessão fica dentro de `data.token`.
-
-```json
-{
-  "success": true,
-  "data": {
-    "token": {
-      "accessToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ij...",
-      "refreshToken": "6c85f2a9-4e1a-4b10-9f5c-1a2b3c4d5e6f",
-      "expiresIn": 3600,
-      "userToken": {
-        "id": "e4b7d1a2-9c3f-4e8a-b1d2-3c4d5e6f7a8b",
-        "name": "usuario@empresa.com",
-        "claims": [
-          {
-            "type": "permission",
-            "value": "FIN:LER"
-          },
-          {
-            "type": "permission",
-            "value": "FIN:TRN_CRIAR"
-          },
-          {
-            "type": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier",
-            "value": "e4b7d1a2-9c3f-4e8a-b1d2-3c4d5e6f7a8b"
-          }
-        ]
-      }
-    }
-  }
-}
-```
-
-#### Possíveis Erros (`400 Bad Request`)
-- `"usuário ou senha incorretos!"` (credenciais inválidas ou conta temporariamente bloqueada por tentativas falhas).
-- `"Sistema não encontrado!"` (o `system` informado não existe na base).
-- `"Usuário não tem permissão nesse sistema!"` (usuário existe, mas não possui nenhuma claim com prefixo `"{SYSTEM}:"`).
+1. **Cadastrar o Sistema (API Resource) em `/sistemas`:**
+   - Crie o sistema (ex.: `FIN`). O Auth cria automaticamente o scope OAuth2 `fin.api` associado ao resource/audience `FIN`.
+   - Cadastre as Roles e Claims `"permission"` no formato `SISTEMA:ACAO` (ex.: `FIN:LER`, `FIN:TRN_CRIAR`).
+   - Se o sistema aceitar auto-registro público, habilite **"Permitir auto-registro público"** na Role correspondente.
+2. **Cadastrar a Aplicação Cliente em `/oauth-clients`:**
+   - **Frontend SPA / Mobile:** Tipo `public`, Grant Types `authorization_code` + `refresh_token`, PKCE obrigatório, informar `RedirectUris` e `PostLogoutRedirectUris` exatas e scopes (`openid`, `profile`, `email`, `offline_access`, `fin.api`).
+   - **Serviço M2M / Backend Confidencial:** Tipo `confidential`, Grant Type `client_credentials` (e opcionalmente **Token Introspection**), copiar o `ClientSecret` exibido uma única vez.
+3. **CORS:** Adicionar a origem do frontend em `FrontEndSettings:AllowedApps`.
 
 ---
 
-### 3.2 Renovação de Token (Refresh Token) — `POST /api/auth/refresh-token`
-
-Emite um novo `accessToken` e **rotaciona** o `refreshToken` (o `refreshToken` anterior é invalidado e substituído pelo novo).
-
-#### Request (`application/json`)
-| Campo | Tipo | Obrigatório | Regras de Validação |
-| :--- | :--- | :---: | :--- |
-| `refreshToken` | `string (GUID)` | Sim | GUID recebido no último login ou refresh |
-| `system` | `string` | Sim | Identificador/prefixo do sistema (ex.: `"FIN"`) |
-
-```json
-{
-  "refreshToken": "6c85f2a9-4e1a-4b10-9f5c-1a2b3c4d5e6f",
-  "system": "FIN"
-}
-```
-
-#### Response `200 OK`
-Retorna exatamente a mesma estrutura do Login (`data.token`):
-
-```json
-{
-  "success": true,
-  "data": {
-    "token": {
-      "accessToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ij...",
-      "refreshToken": "9a12b3c4-5d6e-7f8a-9b0c-1d2e3f4a5b6c",
-      "expiresIn": 3600,
-      "userToken": {
-        "id": "e4b7d1a2-9c3f-4e8a-b1d2-3c4d5e6f7a8b",
-        "name": "usuario@empresa.com",
-        "claims": [ ... ]
-      }
-    }
-  }
-}
-```
-
-#### Possíveis Erros (`400 Bad Request`)
-- `"Refresh token inválido"` (formato inválido ou campos vazios).
-- `"Refresh Token expirado"` (token não encontrado, já utilizado ou expirado).
-
----
-
-### 3.3 Criação / Vínculo de Usuário — `POST /api/auth/registrar`
-
-Cadastra um novo usuário no ecossistema **ou** vincula um usuário já existente (de outro sistema) a um perfil no sistema atual.
-
-#### Comportamento de Negócio
-1. **E-mail ainda não existe na Auth API:**
-   - Cria o usuário no Identity, envia o evento `UsuarioRegistradoIntegrationEvent` via RabbitMQ (RPC `RequestAsync`) para o backend consumidor e associa a role (`profile`) do sistema (`system`).
-   - Caso a validação no RabbitMQ falhe, o usuário recém-criado sofre *rollback* automático.
-2. **E-mail já existe em outro sistema do ecossistema:**
-   - O usuário deve informar **a mesma senha atual** da conta dele.
-   - Se a senha conferir e ele ainda não possuir a role informada naquele sistema, o vínculo é criado mantendo o mesmo `userId` único entre todos os sistemas.
-
-#### Request (`application/json`)
-| Campo | Tipo | Obrigatório | Regras de Validação |
-| :--- | :--- | :---: | :--- |
-| `nome` | `string` | Sim | Entre `2` e `50` caracteres |
-| `email` | `string` | Sim | Formato de e-mail válido |
-| `password` | `string` | Sim | Entre `6` e `100` caracteres (requisitos do Identity: maiúscula, minúscula, número e caractere especial) |
-| `confirmPassword` | `string` | Sim | Deve ser idêntico a `password` |
-| `system` | `string` | Sim | Nome ou prefixo do sistema cadastrado (ex.: `"FIN"`) |
-| `profile` | `string` | Sim | Nome da Role cadastrada para aquele sistema (ex.: `"Basico"`) |
-
-```json
-{
-  "nome": "Maria Silva",
-  "email": "maria.silva@empresa.com",
-  "password": "Password@123",
-  "confirmPassword": "Password@123",
-  "system": "FIN",
-  "profile": "Basico"
-}
-```
-
-#### Response `200 OK`
-Retorna o `id` (`GUID` em string) do usuário criado/vinculado em `data`:
-
-```json
-{
-  "success": true,
-  "data": "e4b7d1a2-9c3f-4e8a-b1d2-3c4d5e6f7a8b"
-}
-```
-
-#### Possíveis Erros (`400 Bad Request`)
-- `"Perfil não encontrado para o sistema informado!"`
-- `"A senha deve ser a mesma do outro sistema para a liberação de permissão!"`
-- `"O usuário ja tem esse perfil!"`
-- `"Falha ao registrar o usuário!"` / `"Erro ao cadastrar usuário no sistema"`
-
----
-
-### 3.4 Solicitar Recuperação de Senha — `POST /api/auth/forgot-password`
-
-Gera um token de redefinição de senha no Identity e publica um `EmailIntegrationEvent` (`Type = "RESET"`) no RabbitMQ contendo o link de redefinição:
-
-```text
-{FrontEndSettings:AllowedApps[0]}/auth?email={email_url_encoded}&token={token_url_encoded}
-```
-
-> **Segurança (Anti-enumeração):** Caso o e-mail não exista na base, o endpoint ainda retorna `200 OK` (`data: true`) sem disparar e-mail.
-
-#### Request (`application/json`)
-| Campo | Tipo | Obrigatório | Regras de Validação |
-| :--- | :--- | :---: | :--- |
-| `email` | `string` | Sim | Formato de e-mail válido |
-
-```json
-{
-  "email": "usuario@empresa.com"
-}
-```
-
-#### Response `200 OK`
-```json
-{
-  "success": true,
-  "data": true
-}
-```
-
----
-
-### 3.5 Redefinir Senha — `POST /api/auth/reset-pass`
-
-Aplica a nova senha utilizando o `email` e o `token` recebidos na URL do link de recuperação (`/auth?email=...&token=...`).
-
-> **Importante para o Frontend:** Ao extrair `email` e `token` da query string da URL (`?email=...&token=...`), utilize `decodeURIComponent` (ou `URLSearchParams`, que já decodifica automaticamente) antes de enviar no JSON para `POST /api/auth/reset-pass`, pois o token do Identity contém caracteres especiais como `+` e `/`.
-
-#### Request (`application/json`)
-| Campo | Tipo | Obrigatório | Regras de Validação |
-| :--- | :--- | :---: | :--- |
-| `token` | `string` | Sim | Token recebido por e-mail (decodificado da URL) |
-| `email` | `string` | Sim | E-mail do usuário |
-| `password` | `string` | Sim | Nova senha (entre `6` e `100` caracteres) |
-| `confirmPassword` | `string` | Sim | Deve ser idêntico a `password` |
-
-```json
-{
-  "token": "CfDJ8N...==",
-  "email": "usuario@empresa.com",
-  "password": "NovaPassword@123",
-  "confirmPassword": "NovaPassword@123"
-}
-```
-
-#### Response `200 OK`
-```json
-{
-  "success": true,
-  "data": true
-}
-```
-
-#### Possíveis Erros (`400 Bad Request`)
-- `"Email inválido!"`
-- `"Usuário não encontrado!"`
-- `"token inválido"`
-- `"Houve um erro atualizando a senha!"` (token expirado, já utilizado ou senha fora do padrão de complexidade).
-
----
-
-## 4. Fluxo Recomendado no App Cliente (Frontend Web / Mobile)
+### 1.2 Fluxo Frontend (SPA / Blazor / Mobile — Authorization Code + PKCE)
 
 ```mermaid
 sequenceDiagram
-    participant App as App Cliente (Frontend)
-    participant Auth as Auth API (/api/auth)
-    participant Sat as API do Sistema (ex: Fin-API)
+    participant App as Frontend (SPA / Blazor / Mobile)
+    participant IdP as Auth IdP (/connect/* & /Account/Login)
+    participant API as API Satélite (ex: Fin-API)
 
-    App->>Auth: POST /api/auth/login { email, password, system }
-    Auth-->>App: 200 OK { data: { token: { accessToken, refreshToken, expiresIn, userToken } } }
-    Note over App: Salva accessToken e refreshToken
-    App->>Sat: Requisição HTTP com Header Authorization: Bearer <accessToken>
-    alt Token válido e com claim necessária
-        Sat-->>App: 200 OK
-    else Token expirado (401 Unauthorized)
-        App->>Auth: POST /api/auth/refresh-token { refreshToken, system }
-        Auth-->>App: 200 OK { data: { token: { accessToken, refreshToken, ... } } }
-        Note over App: Substitui accessToken e refreshToken
-        App->>Sat: Repete requisição com novo Bearer <accessToken>
-    end
+    App->>IdP: GET /connect/authorize (client_id, response_type=code, scope=openid profile email offline_access fin.api, code_challenge=S256)
+    IdP-->>App: Redirect -> /Account/Login (se sem sessão) -> Redirect -> redirect_uri?code=...
+    App->>IdP: POST /connect/token (grant_type=authorization_code, code, code_verifier)
+    IdP-->>App: 200 OK { access_token (JWS 15m), id_token, refresh_token (7d), token_type: "Bearer" }
+    App->>API: Authorization: Bearer <access_token>
+    API->>IdP: GET /.well-known/openid-configuration & /.well-known/jwks.json (em cache)
+    API-->>App: 200 OK
+```
+
+#### Exemplo em Blazor WebAssembly (`Program.cs`)
+```csharp
+builder.Services.AddOidcAuthentication(options =>
+{
+    options.ProviderOptions.Authority = "https://auth.seudominio.com";
+    options.ProviderOptions.ClientId = "fin-web";
+    options.ProviderOptions.ResponseType = "code";
+    options.ProviderOptions.DefaultScopes.Add("openid");
+    options.ProviderOptions.DefaultScopes.Add("profile");
+    options.ProviderOptions.DefaultScopes.Add("email");
+    options.ProviderOptions.DefaultScopes.Add("offline_access");
+    options.ProviderOptions.DefaultScopes.Add("fin.api");
+});
 ```
 
 ---
 
-## 5. Como Proteger o Backend do Sistema Satélite (.NET + JWKS)
+### 1.3 Protegendo APIs Satélites (.NET — Validação Padrão via Discovery)
 
-A Auth API expõe automaticamente suas chaves públicas assimétricas no endpoint de descoberta:
+Qualquer API satélite .NET pode validar o `access_token` diretamente com o middleware oficial `Microsoft.AspNetCore.Authentication.JwtBearer`, sem dependência de pacotes proprietários:
 
-```http
-GET {AUTH_API_URL}/jwks
+```csharp
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = builder.Configuration["Auth:Authority"]; // ex.: https://auth.seudominio.com
+        options.Audience = "FIN"; // deve corresponder ao resource do scope fin.api
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.TokenValidationParameters.ValidateIssuer = true;
+        options.TokenValidationParameters.ValidateAudience = true;
+    });
 ```
 
-### Em APIs .NET usando `Jovanne.Jwks.Client`
-1. Instale o pacote NuGet `Jovanne.Jwks.Client`.
-2. No `Program.cs` da sua API satélite:
-   ```csharp
-   builder.Services.AddJovanneJwksClient(builder.Configuration, builder.Environment.IsDevelopment());
-   ```
-3. Configure no `appsettings.json` (ou variáveis de ambiente `JwtSettings__AutenticacaoJwksUrl`):
-   ```json
-   {
-     "JwtSettings": {
-       "AutenticacaoJwksUrl": "https://url-da-auth-api.com"
-     }
-   }
-   ```
-   *(Sempre com `http://` ou `https://` e sem `/jwks` no final).*
-4. Proteja seus Controllers/Actions com `[Authorize]` ou exigindo claims específicas do seu sistema:
-   ```csharp
-   [HttpPost("transacao")]
-   [ClaimsAuthorize("FIN:TRN_CRIAR")]
-   public async Task<IActionResult> CriarTransacao(...)
-   ```
+> **Isolamento de Claims:** O `access_token` emitido para `fin.api` contém `iss`, `sub`, `aud: "FIN"`, `jti`, `scope` e **apenas** as claims `"permission"` com prefixo `FIN:`.
+
+---
+
+### 1.4 Comunicação Machine-to-Machine (`client_credentials`)
+
+```http
+POST https://auth.seudominio.com/connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=fin-worker&client_secret=<SECRET>&scope=fin.api
+```
+
+---
+
+### 1.5 Validação de Revogação em Tempo Real (`POST /connect/introspect`)
+
+Para operações críticas que não podem aguardar a expiração natural de 15 minutos do `access_token`, clientes confidenciais com **Token Introspection** habilitado podem consultar:
+
+```http
+POST https://auth.seudominio.com/connect/introspect
+Content-Type: application/x-www-form-urlencoded
+
+token=<ACCESS_OR_REFRESH_TOKEN>&client_id=fin-api&client_secret=<SECRET>
+```
+
+Retorno: `{ "active": true, "sub": "...", "scope": "fin.api", "exp": 1765980000 }` ou `{ "active": false }`.
+
+---
+
+## 2. Endpoints de Gestão de Conta (`v1` — Ativos)
+
+- `POST /api/v1/auth/registrar` — Auto-registro público (restrito a roles com `AllowSelfRegistration = true`; bloqueado para o sistema `AUTH`).
+- `POST /api/v1/auth/forgot-password` — Dispara e-mail de redefinição via RabbitMQ.
+- `POST /api/v1/auth/reset-pass` — Aplica nova senha com token de redefinição.
+
+---
+
+## 3. Fluxo Legado `v1` (Depreciado — Apenas Transição)
+
+Os endpoints abaixo permanecem ativos temporariamente para compatibilidade com sistemas ainda não migrados (como versões anteriores da `Fin-API`), emitindo o header HTTP `Deprecation: true`:
+
+- `POST /api/v1/auth/login` (alias `/api/auth/login`) — **Depreciado** (migrar para `/connect/authorize` + `/connect/token`).
+- `POST /api/v1/auth/refresh-token` (alias `/api/auth/refresh-token`) — **Depreciado** (migrar para `POST /connect/token` com `grant_type=refresh_token`).
+- `GET /jwks` — **Depreciado** (migrar para `/.well-known/openid-configuration` / `/.well-known/jwks.json`).
+
+---
+
+## 4. Checklist de Descomissionamento da `v1` e `NetDevPack.Security.Jwt`
+
+Execute somente após confirmar que **todas** as APIs satélites (ex.: `Fin-API`) já migraram para OIDC Discovery (`/.well-known/openid-configuration`):
+
+- [ ] Remover `POST /api/v1/auth/login` e `POST /api/v1/auth/refresh-token` do `AuthController` e seus métodos em `AuthService`.
+- [ ] Remover `AddJovanneJwksFull` e `UseJwksDiscovery()` do `Program.cs`.
+- [ ] Remover os pacotes `Jovanne.Jwks` (`Auth.Api.csproj`) e `NetDevPack.Security.Jwt.Store.EntityFrameworkCore` (`Auth.Infra.csproj`).
+- [ ] Remover `ISecurityKeyContext`, `DbSet<KeyMaterial> SecurityKeys` e `DbSet<RefreshToken> RefreshTokens` do `ApplicationDbContext` e gerar migration de limpeza.
+- [ ] Manter apenas o atributo/política de autorização de claims `"permission"` localmente em `Auth.Api` (sem dependência externa de `Jovanne.Jwks`).

@@ -270,6 +270,12 @@ public sealed class OAuthManagementService(
             return null;
         }
 
+        if (normalizedType == ClientTypes.Public && model.AllowIntrospection)
+        {
+            notificador.Handle("Apenas clientes confidenciais podem habilitar Token Introspection.");
+            return null;
+        }
+
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = clientId,
@@ -281,6 +287,9 @@ public sealed class OAuthManagementService(
 
         descriptor.Permissions.Add(Permissions.Endpoints.Token);
         descriptor.Permissions.Add(Permissions.Endpoints.Revocation);
+
+        if (model.AllowIntrospection && normalizedType == ClientTypes.Confidential)
+            descriptor.Permissions.Add(Permissions.Endpoints.Introspection);
 
         if (grants.Contains(GrantTypes.AuthorizationCode))
         {
@@ -350,6 +359,7 @@ public sealed class OAuthManagementService(
             DisplayName = await applicationManager.GetDisplayNameAsync(app, ct) ?? string.Empty,
             ClientType = await applicationManager.GetClientTypeAsync(app, ct) ?? ClientTypes.Public,
             RequirePkce = requirements.Contains(Requirements.Features.ProofKeyForCodeExchange),
+            AllowIntrospection = permissions.Contains(Permissions.Endpoints.Introspection),
             RedirectUris = redirectUris.ToList(),
             PostLogoutRedirectUris = postLogoutUris.ToList(),
             GrantTypes = permissions

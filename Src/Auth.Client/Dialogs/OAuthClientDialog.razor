@@ -43,6 +43,10 @@
                                  Label="client_credentials (Serviço para serviço / M2M)"
                                  Disabled="@(_model.ClientType == "public")"
                                  Dense="true" />
+                    <MudCheckBox @bind-Value="_allowIntrospection"
+                                 Label="Permitir Token Introspection (/connect/introspect)"
+                                 Disabled="@(_model.ClientType == "public")"
+                                 Dense="true" />
                 </MudStack>
 
                 <MudTextField @bind-Value="_redirectUrisText"
@@ -91,6 +95,7 @@
     private bool _grantAuthCode = true;
     private bool _grantRefreshToken = true;
     private bool _grantClientCredentials;
+    private bool _allowIntrospection;
     private string _redirectUrisText = string.Empty;
     private string _postLogoutUrisText = string.Empty;
     private string _scopesText = "openid, profile, email, offline_access";
@@ -116,6 +121,7 @@
             _grantAuthCode = ExistingClient.GrantTypes.Contains("authorization_code");
             _grantRefreshToken = ExistingClient.GrantTypes.Contains("refresh_token");
             _grantClientCredentials = ExistingClient.GrantTypes.Contains("client_credentials");
+            _allowIntrospection = ExistingClient.AllowIntrospection;
             _redirectUrisText = string.Join(Environment.NewLine, ExistingClient.RedirectUris);
             _postLogoutUrisText = string.Join(Environment.NewLine, ExistingClient.PostLogoutRedirectUris);
             _scopesText = string.Join(", ", ExistingClient.Scopes);
@@ -131,6 +137,7 @@
             if (_grantAuthCode) _model.GrantTypes.Add("authorization_code");
             if (_grantRefreshToken) _model.GrantTypes.Add("refresh_token");
             if (_grantClientCredentials && _model.ClientType == "confidential") _model.GrantTypes.Add("client_credentials");
+            _model.AllowIntrospection = _allowIntrospection && _model.ClientType == "confidential";
 
             _model.RedirectUris = SplitLines(_redirectUrisText);
             _model.PostLogoutRedirectUris = SplitLines(_postLogoutUrisText);
