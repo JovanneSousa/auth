@@ -1,19 +1,24 @@
+using System.Text.RegularExpressions;
 using Auth.Domain.Ports.Logging;
 
 namespace Auth.Api.Middlewares;
 
 /// <summary>
-/// Garante um identificador de correlação (X-Correlation-Id) em todas as requisições HTTP
-/// e injeta CorrelationId + RemoteIp no escopo estruturado de log via porta IAppLogger.
+/// Garante um identificador de correlação válido (X-Correlation-Id) em todas as requisições HTTP,
+/// protege contra log injection via regex e injeta TraceId + CorrelationId + RemoteIp no escopo de log.
 /// </summary>
-public sealed class CorrelationIdMiddleware(RequestDelegate next, IAppLogger<CorrelationIdMiddleware> logger)
+public sealed partial class CorrelationIdMiddleware(RequestDelegate next, IAppLogger<CorrelationIdMiddleware> logger)
 {
     public const string HeaderName = "X-Correlation-Id";
     public const string ItemKey = "CorrelationId";
 
+    [GeneratedRegex("^[a-zA-Z0-9._-]{1,64}$", RegexOptions.Compiled)]
+    private static partial Regex ValidCorrelationIdRegex();
+
     public async Task InvokeAsync(HttpContext context)
     {
         var correlationId = ResolveCorrelationId(context);
+        context.TraceIdentifier = correlationId;
         context.Items[ItemKey] = correlationId;
 
         context.Response.OnStarting(() =>
@@ -26,6 +31,7 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next, IAppLogger<Cor
 
         using (logger.BeginScope(new Dictionary<string, object?>
         {
+            ["TraceId"] = correlationId,
             ["CorrelationId"] = correlationId,
             ["RemoteIp"] = remoteIp
         }))
@@ -34,16 +40,14 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next, IAppLogger<Cor
         }
     }
 
-    private static string ResolveCorrelationId(HttpContext context)
+    public static string ResolveCorrelationId(HttpContext context)
     {
-        if (context.Request.Headers.TryGetValue(HeaderName, out var incoming) &&
-            !string.IsNullOrWhiteSpace(incoming.ToString()))
-        {
-            var value = incoming.ToString().Trim();
-            if (value.Length <= 128)
-                return value;
-        }
+        var incoming = context.Request.Headers[HeaderName].FirstOrDefault()?.Trim();
+        if (!string.IsNullOrEmpty(incoming) && ValidCorrelationIdRegex().IsMatch(incoming))
+            return incoming;
 
-        return context.TraceIdentifier ?? Guid.NewGuid().ToString("N");
+        return string.IsNullOrWhiteSpace(context.TraceIdentifier)
+            ? Guid.NewGuid().ToString("N")
+            : context.TraceIdentifier;
     }
 }

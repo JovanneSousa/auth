@@ -165,4 +165,17 @@ public class LoggingAdapterTests
     {
         Assert.Equal(expected, SerilogLokiConfigurator.NormalizeEnvironment(input));
     }
+
+    [Theory]
+    [InlineData("hml", "Production", "hml")]
+    [InlineData("staging", "Production", "hml")]
+    [InlineData("", "Development", "dev")]
+    [InlineData(null, "Preview", "hml")]
+    public void SerilogLokiConfigurator_ResolveEnvironment_ShouldPreferConfiguredEnvOverride(
+        string? configuredEnv,
+        string? hostEnv,
+        string expected)
+    {
+        Assert.Equal(expected, SerilogLokiConfigurator.ResolveEnvironment(configuredEnv, hostEnv));
+    }
 }

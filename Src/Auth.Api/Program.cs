@@ -1,7 +1,9 @@
 using Asp.Versioning.ApiExplorer;
 using Auth.Api.Configuration;
+using Auth.Domain.Ports.Logging;
 using Auth.Infra.Data;
 using Auth.Infra.Identity;
+using Auth.Infra.Logging;
 using Jovanne.Jwks;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -91,4 +93,20 @@ app.MapRazorPages();
 
 app.MapFallbackToFile("index.html");
 
-app.Run();
+var startupLogger = app.Services.GetRequiredService<IAppLogger<Program>>();
+try
+{
+    startupLogger.LogInformation(
+        "Iniciando Auth-API no ambiente {Environment}",
+        SerilogLokiConfigurator.NormalizeEnvironment(app.Environment.EnvironmentName));
+    app.Run();
+}
+catch (Exception ex)
+{
+    startupLogger.LogCritical(ex, "Auth-API encerrada inesperadamente durante a inicialização/execução");
+    throw;
+}
+finally
+{
+    SerilogLokiConfigurator.FlushAndClose();
+}

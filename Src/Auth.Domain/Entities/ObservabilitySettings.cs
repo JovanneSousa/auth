@@ -37,6 +37,12 @@ public sealed class LokiSettings
     public string? Uri { get; set; }
 
     /// <summary>
+    /// Override manual opcional para a label 'env' no Loki (ex.: dev, hml, prd).
+    /// Quando vazio, o ambiente é normalizado automaticamente a partir de ASPNETCORE_ENVIRONMENT.
+    /// </summary>
+    public string? Env { get; set; }
+
+    /// <summary>
     /// Usuário opcional para Basic Auth (preparado para autenticação futura).
     /// </summary>
     public string? Username { get; set; }

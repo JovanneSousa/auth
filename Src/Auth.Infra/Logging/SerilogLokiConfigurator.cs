@@ -20,7 +20,7 @@ public static class SerilogLokiConfigurator
     {
         var minLevel = ParseLogLevel(settings.MinimumLevel, LogEventLevel.Information);
         var serviceName = string.IsNullOrWhiteSpace(settings.ServiceName) ? "auth-api" : settings.ServiceName.Trim();
-        var env = NormalizeEnvironment(environmentName);
+        var env = ResolveEnvironment(settings.Loki.Env, environmentName);
 
         loggerConfiguration
             .MinimumLevel.Is(minLevel)
@@ -37,7 +37,7 @@ public static class SerilogLokiConfigurator
         if (isDevelopment)
         {
             loggerConfiguration.WriteTo.Console(
-                outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {SourceContext} {Message:lj}{NewLine}{Exception}");
+                outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{TraceId}] {SourceContext} {Message:lj}{NewLine}{Exception}");
         }
         else
         {
@@ -101,6 +101,14 @@ public static class SerilogLokiConfigurator
             period: period);
     }
 
+    public static string ResolveEnvironment(string? configuredEnv, string? hostEnvironmentName)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredEnv))
+            return NormalizeEnvironment(configuredEnv);
+
+        return NormalizeEnvironment(hostEnvironmentName);
+    }
+
     public static string NormalizeEnvironment(string? environmentName)
     {
         if (string.IsNullOrWhiteSpace(environmentName))
@@ -114,6 +122,8 @@ public static class SerilogLokiConfigurator
             var other => other
         };
     }
+
+    public static void FlushAndClose() => Log.CloseAndFlush();
 
     private static LogEventLevel ParseLogLevel(string? level, LogEventLevel fallback)
     {

@@ -65,7 +65,12 @@ public static class LoggingConfig
                 if (httpContext.Items.TryGetValue(CorrelationIdMiddleware.ItemKey, out var correlationId) &&
                     correlationId is string cid)
                 {
+                    diagnosticContext.Set("TraceId", cid);
                     diagnosticContext.Set("CorrelationId", cid);
+                }
+                else
+                {
+                    diagnosticContext.Set("TraceId", httpContext.TraceIdentifier);
                 }
 
                 var userId = httpContext.User?.FindFirstValue(ClaimTypes.NameIdentifier)
