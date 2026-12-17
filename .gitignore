@@ -13,11 +13,11 @@ obj/
 secrets.json
 
 # Blazor WASM generated
-Src/Auth.Client/wwwroot/_framework/
-Src/Auth.Client/wwwroot/service-worker-assets.js
+Src/Identix.Client/wwwroot/_framework/
+Src/Identix.Client/wwwroot/service-worker-assets.js
 
 # LibMan
-Src/Auth.Client/wwwroot/lib/
+Src/Identix.Client/wwwroot/lib/
 
 # Logs
 *.log
