@@ -18,6 +18,7 @@ public class SystemServiceTests
     private readonly Mock<ISystemRepository> _systemRepositoryMock = new();
     private readonly Mock<IAuthRepository> _authRepositoryMock = new();
     private readonly Mock<ISystemQueryService> _systemQueryMock = new();
+    private readonly Mock<IOAuthScopeSyncService> _scopeSyncMock = new();
     private readonly SystemService _sut;
 
     public SystemServiceTests()
@@ -26,7 +27,8 @@ public class SystemServiceTests
             _notificador,
             _systemRepositoryMock.Object,
             _authRepositoryMock.Object,
-            _systemQueryMock.Object);
+            _systemQueryMock.Object,
+            _scopeSyncMock.Object);
     }
 
     [Fact]
@@ -273,5 +275,38 @@ public class SystemServiceTests
 
         Assert.True(result);
         Assert.False(_notificador.TemNotificacao());
+    }
+
+    [Fact]
+    public async Task AdicionaSistemaAsync_Valido_DeveSincronizarScopeOAuth()
+    {
+        _systemRepositoryMock
+            .Setup(x => x.AdicionarAsync(It.IsAny<SystemEntity>()))
+            .ReturnsAsync(true);
+
+        var result = await _sut.AdicionaSistemaAsync(new SystemViewModel
+        {
+            Id = "sys-crm",
+            Name = "CRM",
+            Url = "https://crm.teste.com",
+            Permissoes = []
+        });
+
+        Assert.True(result);
+        _scopeSyncMock.Verify(x => x.EnsureSystemScopeAsync("CRM", default), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveSistemaAsync_SemRoles_DeveRemoverScopeOAuth()
+    {
+        var sistema = new SystemEntity { Id = "sys-crm", Name = "CRM", Url = "https://crm.teste.com" };
+        _systemRepositoryMock.Setup(x => x.ObterSistemaPorId("sys-crm")).ReturnsAsync(sistema);
+        _authRepositoryMock.Setup(x => x.ObterRolesPorSistemIdAsync("sys-crm")).ReturnsAsync([]);
+        _systemRepositoryMock.Setup(x => x.RemoverAsync(sistema)).ReturnsAsync(true);
+
+        var result = await _sut.RemoveSistemaAsync("sys-crm");
+
+        Assert.True(result);
+        _scopeSyncMock.Verify(x => x.RemoveSystemScopeAsync("CRM", default), Times.Once);
     }
 }
