@@ -1,20 +1,20 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS blazor-build
 WORKDIR /src
 
-COPY auth.sln ./
+COPY Identix.sln ./
 COPY Src/ ./Src/
 
-RUN dotnet restore Src/Auth.Client/Auth.Client.csproj && \
-    dotnet publish Src/Auth.Client/Auth.Client.csproj -c Release -o /blazor/publish
+RUN dotnet restore Src/Identix.Client/Identix.Client.csproj && \
+    dotnet publish Src/Identix.Client/Identix.Client.csproj -c Release -o /blazor/publish
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 WORKDIR /src
 
-COPY auth.sln ./
+COPY Identix.sln ./
 COPY Src/ ./Src/
 
-RUN dotnet restore Src/Auth.Api/Auth.Api.csproj
-RUN dotnet publish Src/Auth.Api/Auth.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet restore Src/Identix.API/Identix.API.csproj
+RUN dotnet publish Src/Identix.API/Identix.API.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
@@ -27,4 +27,4 @@ ENV ASPNETCORE_URLS=http://+:8080
 
 EXPOSE 8080
 
-ENTRYPOINT ["dotnet", "Auth.Api.dll"]
+ENTRYPOINT ["dotnet", "Identix.API.dll"]

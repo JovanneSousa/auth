@@ -1,6 +1,6 @@
 # Guia de Certificados X.509 para Produção (OpenIddict)
 
-Em ambiente `Development`, a `Auth.Api` utiliza certificados efêmeros gerados automaticamente pelo OpenIddict. Em **Produção**, é obrigatório configurar dois certificados X.509 (`.pfx`) — um de **assinatura** (Signing) e outro de **criptografia** (Encryption) — via variáveis de ambiente em Base64.
+Em ambiente `Development`, a `Identix.API` utiliza certificados efêmeros gerados automaticamente pelo OpenIddict. Em **Produção**, é obrigatório configurar dois certificados X.509 (`.pfx`) — um de **assinatura** (Signing) e outro de **criptografia** (Encryption) — via variáveis de ambiente em Base64.
 
 ## 1. Gerar os Certificados (PowerShell)
 

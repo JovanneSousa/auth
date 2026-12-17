@@ -2,7 +2,7 @@
 
 > **Objetivo:** Revisar e otimizar todos os endpoints de `AuthController` e `SistemaController`, suas camadas de serviço (`AuthService`, `SystemService`), consultas Dapper (`AuthQueryService`, `SystemQueryService`) e repositórios EF Core/Identity (`AuthRepository`, `SystemRepository`), **reduzindo o tempo de resposta (roundtrips ao banco, alocações e operações redundantes) sem alterar nenhum contrato HTTP, mensagem de erro ou comportamento funcional**.
 >
-> **Regra de Ouro:** A suíte de 39 testes unitários em `Tests/Auth.UnitTests` deve continuar passando integralmente após cada etapa (e novos testes devem ser adicionados caso novos métodos de repositório sejam criados).
+> **Regra de Ouro:** A suíte de 39 testes unitários em `Tests/Identix.UnitTests` deve continuar passando integralmente após cada etapa (e novos testes devem ser adicionados caso novos métodos de repositório sejam criados).
 
 ---
 
@@ -117,7 +117,7 @@
 
 ---
 
-## Etapa 3 — Validação e Regressão (`Tests/Auth.UnitTests`)
+## Etapa 3 — Validação e Regressão (`Tests/Identix.UnitTests`)
 
 - [x] Atualizar/adaptar os mocks em `AuthServiceTests` e `SystemServiceTests` caso a substituição de `PasswordSignInAsync` por `CheckPasswordSignInAsync` altere o método invocado no `SignInManager`, mantendo **100% dos cenários de negócio e mensagens de erro idênticos**.
 - [x] Adicionar testes cobrindo os caminhos otimizados (ex.: `UsuarioTemPermissao` resolvendo em memória sem chamar `SistemaExisteAsync` quando a claim já está presente).
