@@ -42,7 +42,8 @@ public static class OpenIddictConfig
                        .SetTokenEndpointUris("/connect/token")
                        .SetUserInfoEndpointUris("/connect/userinfo")
                        .SetEndSessionEndpointUris("/connect/endsession")
-                       .SetRevocationEndpointUris("/connect/revoke");
+                       .SetRevocationEndpointUris("/connect/revoke")
+                       .SetIntrospectionEndpointUris("/connect/introspect");
 
                 options.AllowAuthorizationCodeFlow()
                        .RequireProofKeyForCodeExchange();

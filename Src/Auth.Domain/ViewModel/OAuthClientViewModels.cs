@@ -9,6 +9,7 @@ public class OAuthClientViewModel
     public string DisplayName { get; set; } = string.Empty;
     public string ClientType { get; set; } = "public";
     public bool RequirePkce { get; set; } = true;
+    public bool AllowIntrospection { get; set; }
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
     public List<string> GrantTypes { get; set; } = [];
@@ -29,6 +30,7 @@ public class SaveOAuthClientViewModel
     public string ClientType { get; set; } = "public";
 
     public bool RequirePkce { get; set; } = true;
+    public bool AllowIntrospection { get; set; }
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
     public List<string> GrantTypes { get; set; } = ["authorization_code"];
