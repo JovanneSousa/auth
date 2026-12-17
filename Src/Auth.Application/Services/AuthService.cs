@@ -67,13 +67,16 @@ public class AuthService : BaseService, IAuthService
         return await _authQuery.ObterUsuariosComSistemas();
     }
 
-    public async Task<string?> AdicionarUsuarioAsync(RegisterUserViewModel registerUser)
+    public async Task<string?> AdicionarUsuarioAsync(RegisterUserViewModel registerUser, bool isAdminRegistration = false)
     {
         var roleEntity = await ExecuteAsync(async () =>
             await _authRepository.ObterRolePorSistemaENomeAsync(registerUser.System, registerUser.Profile));
 
         if (roleEntity is null)
             return RetornaErroProcessamento<string?>("Perfil não encontrado para o sistema informado!");
+
+        if (!isAdminRegistration && (EhSistemaAuthLocal(registerUser.System) || !roleEntity.AllowSelfRegistration))
+            return RetornaErroProcessamento<string?>("Auto-registro não permitido para o sistema ou perfil informado!");
 
         var usuarioExistente = 
             await _authRepository.ObterUsuarioPorEmailAsync(registerUser.Email);
@@ -142,10 +145,7 @@ public class AuthService : BaseService, IAuthService
         system.Trim().Equals("AUTH", StringComparison.OrdinalIgnoreCase);
     
 
-    public async Task<LoginResponseViewModel?> LogarUsuarioAsync(
-        LoginUserViewModel loginUser, 
-        string scheme, string host
-        )
+    public async Task<LoginResponseViewModel?> LogarUsuarioAsync(LoginUserViewModel loginUser)
     {
         var user = await ExecuteAsync(async () => await _authRepository.ObterUsuarioPorEmailAsync(loginUser.Email));
         if (user == null || string.IsNullOrWhiteSpace(user.UserName))
@@ -156,11 +156,12 @@ public class AuthService : BaseService, IAuthService
         if (resultCorrectPass is null || !resultCorrectPass.Succeeded)
             return RetornaErroProcessamento<LoginResponseViewModel?>("usuário ou senha incorretos!");
 
-        var claims = await MountUserClaims(user, loginUser.System);
+        var normalizedSystem = NormalizarSistema(loginUser.System);
+        var claims = await MountUserClaims(user, normalizedSystem);
         if (claims is null)
             return default;
 
-        var token = await GerarTokenAsync(claims, scheme, host);
+        var token = await GerarTokenAsync(claims, normalizedSystem);
         var refreshToken = await GenerateRefreshToken(loginUser.Email);
 
         if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(refreshToken))
@@ -208,7 +209,7 @@ public class AuthService : BaseService, IAuthService
         return true;
     }
 
-    public async Task<LoginResponseViewModel?> RefreshToken(RefreshTokenRequestViewModel request, string scheme, string host)
+    public async Task<LoginResponseViewModel?> RefreshToken(RefreshTokenRequestViewModel request)
     {
         if (string.IsNullOrEmpty(request.RefreshToken) || 
             string.IsNullOrEmpty(request.System) || 
@@ -224,11 +225,12 @@ public class AuthService : BaseService, IAuthService
         if (user is null)
             return RetornaErroProcessamento<LoginResponseViewModel?>("Usuario não encontrado!");
 
-        var claims = await MountUserClaims(user, request.System);
+        var normalizedSystem = NormalizarSistema(request.System);
+        var claims = await MountUserClaims(user, normalizedSystem);
         if (claims is null)
             return default;
 
-        var token = await GerarTokenAsync(claims, scheme, host);
+        var token = await GerarTokenAsync(claims, normalizedSystem);
         var newRefreshToken = await GenerateRefreshToken(tokenPersisted.UserName);
 
         if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(newRefreshToken))
@@ -237,18 +239,35 @@ public class AuthService : BaseService, IAuthService
         return MontarLoginResponse(user, token, claims, newRefreshToken);
     }
 
-    private async Task<IList<Claim>?> MountUserClaims(ApplicationUser user, string system)
+    private async Task<IList<Claim>?> MountUserClaims(ApplicationUser user, string normalizedSystem)
     {
-        var claims = await ExecuteAsync(async () => 
+        var allClaims = await ExecuteAsync(async () => 
             await _authRepository.ObterClaimsPorUsuarioAsync(user));
-        if (claims is null) return default;
+        if (allClaims is null) return default;
 
-        if (!await UsuarioTemPermissao(user, system.ToUpper(), claims))
+        if (!await UsuarioTemPermissao(user, normalizedSystem, allClaims))
             return default;
 
-        claims.Add(new Claim(ClaimTypes.NameIdentifier, user.Id));
-        return claims;
+        var prefix = $"{normalizedSystem}:";
+        var filteredClaims = allClaims
+            .Where(c => !string.Equals(c.Type, "permission", StringComparison.OrdinalIgnoreCase) ||
+                        c.Value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        filteredClaims.Add(new Claim(JwtRegisteredClaimNames.Sub, user.Id));
+        filteredClaims.Add(new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()));
+        filteredClaims.Add(new Claim(
+            JwtRegisteredClaimNames.Iat,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(),
+            ClaimValueTypes.Integer64));
+
+        return filteredClaims;
     }
+
+    private static string NormalizarSistema(string system) =>
+        string.IsNullOrWhiteSpace(system)
+            ? string.Empty
+            : system.Trim().TrimEnd(':').ToUpperInvariant();
 
     private async Task<string?> GenerateRefreshToken(string email)
     {
@@ -364,16 +383,17 @@ public class AuthService : BaseService, IAuthService
         return true;
     }
 
-    private async Task<string> GerarTokenAsync(IEnumerable<Claim> claims, string scheme, string host)
+    private async Task<string> GerarTokenAsync(IEnumerable<Claim> claims, string audience)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = await _jwksService.GetCurrentSigningCredentials();
-        var issuer = ObterIssuer(scheme, host);
+        var issuer = ObterIssuerObrigatorio();
 
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Issuer = issuer,
+            Audience = audience,
             Expires = DateTime.UtcNow.AddHours(1),
             SigningCredentials = key
         };
@@ -382,13 +402,13 @@ public class AuthService : BaseService, IAuthService
         return tokenHandler.WriteToken(token);
     }
 
-    private string ObterIssuer(string scheme, string host)
+    private string ObterIssuerObrigatorio()
     {
         var configuredIssuer = _configuration["JwtSettings:Issuer"];
-        if (!string.IsNullOrWhiteSpace(configuredIssuer))
-            return configuredIssuer;
+        if (string.IsNullOrWhiteSpace(configuredIssuer))
+            throw new InvalidOperationException("Configuração obrigatória 'JwtSettings:Issuer' não encontrada.");
 
-        return $"{scheme}://{host}";
+        return configuredIssuer;
     }
 
     private LoginResponseViewModel MontarLoginResponse(ApplicationUser user, string token, IEnumerable<Claim> claims, string refreshToken)
