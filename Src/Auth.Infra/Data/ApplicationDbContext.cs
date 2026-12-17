@@ -22,6 +22,7 @@ namespace Auth.Infra.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.UseOpenIddict();
             builder.Entity<SystemEntity>(entity =>
             {
                 entity.HasKey(s => s.Id);
