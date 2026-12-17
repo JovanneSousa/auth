@@ -1,8 +1,10 @@
-﻿using Auth.Api.Controllers;
+﻿using Asp.Versioning;
+using Auth.Api.Controllers;
 using Auth.Domain.Models;
 using Auth.Domain.ViewModel;
 using Auth.Infra.Interfaces;
 using Jovanne.Jwks.Client.Extensions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace fin_api.Controllers
@@ -11,6 +13,8 @@ namespace fin_api.Controllers
     /// Controller responsável pelos processos de autenticação, registro e gestão de usuários.
     /// </summary>
     [ApiController]
+    [ApiVersion("1.0")]
+    [Route("api/v{version:apiVersion}/auth")]
     [Route("api/auth")]
     public class AuthController : ApiController
     {
@@ -26,13 +30,24 @@ namespace fin_api.Controllers
         }
 
         /// <summary>
-        /// Registra um novo usuário no sistema e integra com outros módulos.
+        /// Auto-registro público de usuário (restrito a perfis com auto-registro habilitado).
         /// </summary>
         /// <param name="registerUser">Dados de registro do usuário.</param>
         /// <returns>Retorna o ID do usuário criado em caso de sucesso.</returns>
         [HttpPost("registrar")]
         public async Task<ActionResult> Registrar(RegisterUserViewModel registerUser) =>
-            CustomResponse(await _authService.AdicionarUsuarioAsync(registerUser));
+            CustomResponse(await _authService.AdicionarUsuarioAsync(registerUser, isAdminRegistration: false));
+
+        /// <summary>
+        /// Provisionamento administrativo de usuário para qualquer sistema e perfil.
+        /// </summary>
+        /// <param name="registerUser">Dados de registro do usuário.</param>
+        /// <returns>Retorna o ID do usuário criado em caso de sucesso.</returns>
+        [HttpPost("admin/registrar")]
+        [Authorize]
+        [ClaimsAuthorize("AUTH:ESCREVER")]
+        public async Task<ActionResult> RegistrarAdmin(RegisterUserViewModel registerUser) =>
+            CustomResponse(await _authService.AdicionarUsuarioAsync(registerUser, isAdminRegistration: true));
 
         /// <summary>
         /// Remove um usuário do sistema de autenticação.
@@ -40,7 +55,8 @@ namespace fin_api.Controllers
         /// <param name="id">Identificador único do usuário.</param>
         /// <returns>Booleano indicando sucesso da operação.</returns>
         [HttpDelete("excluir/{id}")]
-        [ClaimsAuthorize("AUTH:LER")]
+        [Authorize]
+        [ClaimsAuthorize("AUTH:EXCLUIR")]
         public async Task<ActionResult<ResponsePayload<bool>>> Excluir(string id) =>
             CustomResponse(await _authService.RemoverUsuarioAsync(id));
 
@@ -50,12 +66,8 @@ namespace fin_api.Controllers
         /// <param name="loginUser">Credenciais de acesso e sistema alvo.</param>
         /// <returns>Objeto contendo o token de acesso gerado.</returns>
         [HttpPost("login")]
-        public async Task<ActionResult> Login(LoginUserViewModel loginUser)
-        {
-            var scheme = HttpContext.Request.Scheme;
-            var host = HttpContext.Request.Host.ToString();
-            return CustomResponse(new { token = await _authService.LogarUsuarioAsync(loginUser, scheme, host) });
-        }
+        public async Task<ActionResult> Login(LoginUserViewModel loginUser) =>
+            CustomResponse(new { token = await _authService.LogarUsuarioAsync(loginUser) });
 
         /// <summary>
         /// Endpoint de verificação de integridade da API.
@@ -87,6 +99,7 @@ namespace fin_api.Controllers
         /// </summary>
         /// <returns>Lista de ViewModels de usuários.</returns>
         [HttpGet("listar-usuarios")]
+        [Authorize]
         [ClaimsAuthorize("AUTH:LER")]
         public async Task<ActionResult<IEnumerable<AuthUserViewModel>>> ListarUsuarios()
             => CustomResponse(await _authService.ListarAuthUser());
@@ -97,6 +110,7 @@ namespace fin_api.Controllers
         /// <param name="id">Identificador único do usuário.</param>
         /// <returns>ViewModel com detalhes do usuário.</returns>
         [HttpGet("details-user/{id}")]
+        [Authorize]
         [ClaimsAuthorize("AUTH:LER")]
         public async Task<ActionResult<AuthUserViewModel>> ObterUsuarioPorId(string id) 
             => CustomResponse(await _authService.ObterUsuarioPorId(id));
@@ -107,11 +121,7 @@ namespace fin_api.Controllers
         /// <param name="refreshTokenViewModel">refresh token e sistema.</param>
         /// <returns>Objeto contendo o token de acesso e refresh token gerados.</returns>
         [HttpPost("refresh-token")]
-        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestViewModel refreshTokenViewModel)
-        {
-            var scheme = HttpContext.Request.Scheme;
-            var host = HttpContext.Request.Host.ToString();
-            return CustomResponse(new { token = await _authService.RefreshToken(refreshTokenViewModel, scheme, host) });
-        }
+        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestViewModel refreshTokenViewModel) =>
+            CustomResponse(new { token = await _authService.RefreshToken(refreshTokenViewModel) });
     }
 }

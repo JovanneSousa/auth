@@ -1,9 +1,10 @@
+using Asp.Versioning.ApiExplorer;
 using Auth.Api.Configuration;
 using Auth.Infra.Data;
 using Auth.Infra.Identity;
 using Jovanne.Jwks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.OpenApi;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,9 +20,11 @@ await builder
 builder.Services
     .AddRazorPages();
 
-var jwksUrl = builder.Configuration["JwtSettings:AutenticacaoJwksUrl"];
-var allowHttpJwks = builder.Environment.IsDevelopment() ||
-                    (!string.IsNullOrWhiteSpace(jwksUrl) && jwksUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+var configuredIssuer = builder.Configuration["JwtSettings:Issuer"];
+if (string.IsNullOrWhiteSpace(configuredIssuer))
+    throw new InvalidOperationException("Configuração obrigatória 'JwtSettings:Issuer' não encontrada.");
+
+var allowHttpJwks = builder.Environment.IsDevelopment();
 
 builder.Services
     .AddJovanneJwksFull<
@@ -32,40 +35,51 @@ builder.Services
 
 builder.Services.PostConfigureAll<JwtBearerOptions>(options =>
 {
-    if (allowHttpJwks)
-    {
-        options.RequireHttpsMetadata = false;
-    }
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+    options.TokenValidationParameters.ValidateIssuer = true;
+    options.TokenValidationParameters.ValidIssuer = configuredIssuer;
+    options.TokenValidationParameters.ValidateAudience = true;
+    options.TokenValidationParameters.ValidAudience = "AUTH";
+});
 
-    if (string.IsNullOrWhiteSpace(builder.Configuration["JwtSettings:Issuer"]))
-    {
-        options.TokenValidationParameters.ValidateIssuer = false;
-    }
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
 builder = await builder.AddMessageBus();
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "Auth Api",
-        Version = "v1"
-    }));
+builder.AddApiVersioningConfig();
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
+    var apiVersionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        foreach (var description in apiVersionProvider.ApiVersionDescriptions)
+        {
+            options.SwaggerEndpoint(
+                $"/swagger/{description.GroupName}/swagger.json",
+                $"Auth Api {description.GroupName.ToUpperInvariant()}");
+        }
+    });
     app.UseCors("Total");
-} else
+}
+else
 {
+    app.UseHsts();
+    app.UseHttpsRedirection();
     app.UseCors("Production");
 }
-// app.UseHttpsRedirection();
 
 app.UseStaticFiles();
 
