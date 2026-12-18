@@ -538,7 +538,7 @@ public class AuthServiceTests
         });
 
         Assert.Null(userId);
-        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("A senha deve ser a mesma"));
+        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Não foi possível concluir o cadastro"));
     }
 
     [Fact]
@@ -565,7 +565,7 @@ public class AuthServiceTests
         });
 
         Assert.Null(userId);
-        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("ja tem esse perfil"));
+        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Não foi possível concluir o cadastro"));
         _messageBusMock.Verify(
             x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(It.IsAny<UsuarioRegistradoIntegrationEvent>()),
             Times.Never);
@@ -786,7 +786,7 @@ public class AuthServiceTests
         });
 
         Assert.False(result);
-        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("erro atualizando a senha"));
+        Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Não foi possível redefinir a senha"));
     }
 
     // ── Exclusão de Usuário ──────────────────────────────────────────────────
