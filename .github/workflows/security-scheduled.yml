@@ -1,0 +1,64 @@
+name: Weekly Security Audit
+
+on:
+  schedule:
+    - cron: "0 8 * * 1" # Toda segunda-feira as 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  weekly-vulnerability-scan:
+    name: Weekly CVE & Image Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Audit NuGet packages
+        run: |
+          dotnet restore Identix.sln
+          OUTPUT=$(dotnet list Identix.sln package --vulnerable --include-transitive)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -E "^\s*>\s+.*(High|Critical)" > /dev/null; then
+            echo "::error::Novas vulnerabilidades High/Critical detectadas em pacotes NuGet!"
+            exit 1
+          fi
+
+      - name: Build Docker image
+        run: docker build -t identix-api:weekly-scan .
+
+      - name: Trivy Image Scan (SARIF)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: image
+          image-ref: identix-api:weekly-scan
+          format: sarif
+          output: trivy-weekly-image.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy Weekly SARIF
+        if: always() && hashFiles('trivy-weekly-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-weekly-image.sarif
+          category: trivy-weekly-image
+
+      - name: Enforce Weekly Image Gate
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: image
+          image-ref: identix-api:weekly-scan
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
