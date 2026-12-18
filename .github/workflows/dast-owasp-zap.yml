@@ -20,13 +20,14 @@ jobs:
     steps:
       - name: Resolve target URL
         id: target
+        env:
+          TARGET_URL: ${{ inputs.target_url || vars.DAST_TARGET_URL }}
         run: |
-          URL="${{ inputs.target_url || vars.DAST_TARGET_URL }}"
-          if [ -z "$URL" ]; then
+          if [ -z "$TARGET_URL" ]; then
             echo "DAST_TARGET_URL nao configurado (Settings -> Secrets and variables -> Actions -> Variables). Pulando DAST."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "url=$URL" >> "$GITHUB_OUTPUT"
+            echo "url=$TARGET_URL" >> "$GITHUB_OUTPUT"
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 

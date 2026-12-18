@@ -36,7 +36,7 @@ jobs:
         run: docker build -t identix-api:weekly-scan .
 
       - name: Trivy Image Scan (SARIF)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: identix-api:weekly-scan
@@ -54,7 +54,7 @@ jobs:
           category: trivy-weekly-image
 
       - name: Enforce Weekly Image Gate
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: identix-api:weekly-scan

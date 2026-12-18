@@ -112,7 +112,7 @@ jobs:
           fail-on-severity: high
 
       - name: Run Trivy Filesystem Vulnerability Scan (SARIF)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -130,7 +130,7 @@ jobs:
           category: trivy-fs
 
       - name: Enforce Trivy Filesystem Gate (CRITICAL/HIGH)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -140,7 +140,7 @@ jobs:
           exit-code: "1"
 
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -172,7 +172,7 @@ jobs:
           failure-threshold: error
 
       - name: Scan Dockerfile misconfigurations (Trivy Config)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
@@ -183,7 +183,7 @@ jobs:
         run: docker build -t identix-api:ci-scan .
 
       - name: Scan Docker image with Trivy (SARIF)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: identix-api:ci-scan
@@ -201,7 +201,7 @@ jobs:
           category: trivy-image
 
       - name: Enforce Trivy Image Gate (CRITICAL/HIGH with fix)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: identix-api:ci-scan

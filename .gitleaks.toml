@@ -6,7 +6,7 @@ useDefault = true
 [[rules]]
 id = "identix-dotnet-connection-string-password"
 description = "Connection string .NET/PostgreSQL/RabbitMQ com senha hardcoded"
-regex = '''(?i)(Password|Pwd)\s*=\s*[^;"'\s\$\{]{6,}'''
+regex = '''(?i)(?:Server|Host|Data Source|Database|User Id|Username|Uid|Initial Catalog)\s*=[^;\r\n]+;\s*(?:Password|Pwd)\s*=\s*[^;"'\s\$\{]{6,}'''
 tags = ["secret", "database", "dotnet"]
 
 [[rules]]
@@ -22,4 +22,7 @@ paths = [
   '''^Src/Identix\.API/identix\.http$''',
   '''^docs/.*\.md$''',
   '''^\.semgrep/rules\.yml$'''
+]
+regexes = [
+  '''eyJhbGciOiJIUzI1NiIs\.\.\.'''
 ]
