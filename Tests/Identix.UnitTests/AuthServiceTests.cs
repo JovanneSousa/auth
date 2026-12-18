@@ -1,12 +1,15 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using Identix.Application.Events;
 using Identix.Application.Queries.Interfaces;
 using Identix.Application.Services;
+using Identix.Application.Services.Email;
 using Identix.Domain.Entities;
 using Identix.Domain.Exceptions;
 using Identix.Domain.Extensions;
 using Identix.Domain.Models;
+using Identix.Domain.Ports.Messaging;
 using Identix.Domain.ViewModel;
 using Identix.Infra.Identity;
 using Identix.Infra.Interfaces;
@@ -15,6 +18,7 @@ using Bus;
 using FluentValidation.Results;
 using Messages;
 using Messages.Integration;
+using EmailEvent = Identix.Application.Events.EmailIntegrationEvent;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -36,6 +40,8 @@ public class AuthServiceTests
     private readonly Mock<IMessageBus> _messageBusMock = new();
     private readonly Mock<IJwtService> _jwksServiceMock = new();
     private readonly Mock<IAuthQueryService> _authQueryMock = new();
+    private readonly Mock<ICorrelationIdAccessor> _correlationIdAccessorMock = new();
+    private readonly IEmailMessageFactory _emailMessageFactory;
     private readonly IConfiguration _configuration;
     private readonly AuthService _sut;
 
@@ -68,17 +74,33 @@ public class AuthServiceTests
             })
             .Build();
 
+        _correlationIdAccessorMock
+            .Setup(x => x.GetCorrelationId())
+            .Returns("corr-test-123");
+
+        _emailMessageFactory = new EmailMessageFactory(
+            new EmbeddedEmailTemplateRenderer(),
+            Options.Create(new EmailSettings
+            {
+                SchemaVersion = "1.0",
+                SourceService = "identix-api",
+                FromName = "Identix",
+                ReplyTo = "suporte@exemplo.com"
+            }),
+            _correlationIdAccessorMock.Object);
+
         _sut = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
             Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
-            Options.Create(new FrontEndSettings { AllowedApps = ["http://localhost:5071"] }),
             _jwksServiceMock.Object,
             Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
             _authQueryMock.Object,
-            _configuration);
+            _configuration,
+            _emailMessageFactory,
+            Options.Create(new EmailSettings()));
     }
 
     // ── Consultas ────────────────────────────────────────────────────────────
@@ -276,11 +298,12 @@ public class AuthServiceTests
             Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
-            Options.Create(new FrontEndSettings { AllowedApps = ["http://localhost:5071"] }),
             _jwksServiceMock.Object,
             Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
             _authQueryMock.Object,
-            emptyConfig);
+            emptyConfig,
+            _emailMessageFactory,
+            Options.Create(new EmailSettings()));
 
         var user = new ApplicationUser { Id = "u1", UserName = "admin@teste.com", Email = "admin@teste.com", Nome = "Admin" };
         _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
@@ -599,7 +622,7 @@ public class AuthServiceTests
         var result = await _sut.GerarTokenResetarSenha(new ForgotPassViewModel { Email = "naoexiste@teste.com" });
 
         Assert.True(result);
-        _messageBusMock.Verify(x => x.PublishAsync(It.IsAny<EmailIntegrationEvent>()), Times.Never);
+        _messageBusMock.Verify(x => x.PublishAsync(It.IsAny<EmailEvent>()), Times.Never);
     }
 
     [Fact]
@@ -614,11 +637,114 @@ public class AuthServiceTests
 
         Assert.True(result);
         _messageBusMock.Verify(
-            x => x.PublishAsync(It.Is<EmailIntegrationEvent>(e =>
+            x => x.PublishAsync(It.Is<EmailEvent>(e =>
                 e.To == user.Email &&
-                e.Type == "RESET" &&
-                e.Body.Contains("http://localhost:5071/auth?email="))),
+                e.SchemaVersion == "1.0" &&
+                e.SourceService == "identix-api" &&
+                e.Subject == "Redefinição de Senha" &&
+                e.FromName == "Identix" &&
+                e.ReplyTo == "suporte@exemplo.com" &&
+                e.Sensitive &&
+                e.HtmlBody.Contains("Olá, User") &&
+                e.HtmlBody.Contains("http://localhost:8080/Account/ResetPassword?email=u%40teste.com&amp;token=token%2Breset%2F123") &&
+                e.TextBody.Contains("http://localhost:8080/Account/ResetPassword?email=u%40teste.com&token=token%2Breset%2F123") &&
+                e.Metadata["userId"] == "u1" &&
+                e.Metadata["correlationId"] == "corr-test-123")),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task GerarTokenResetarSenha_IssuerComBarraFinal_DeveNormalizarSemBarraDuplicada()
+    {
+        var configComBarra = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["JwtSettings:Issuer"] = "https://auth.exemplo.com/"
+            })
+            .Build();
+
+        var sut = new AuthService(
+            _authRepositoryMock.Object,
+            _notificador,
+            Options.Create(new RabbitSettings()),
+            _signInManagerMock.Object,
+            _messageBusMock.Object,
+            _jwksServiceMock.Object,
+            Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
+            _authQueryMock.Object,
+            configComBarra,
+            _emailMessageFactory,
+            Options.Create(new EmailSettings()));
+
+        var user = new ApplicationUser { Id = "u1", Email = "u@teste.com", UserName = "u@teste.com", Nome = "User" };
+        _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
+        _authRepositoryMock.Setup(x => x.isEmailConfirmed(user)).ReturnsAsync(true);
+        _authRepositoryMock.Setup(x => x.GeraTokenReset(user)).ReturnsAsync("tok123");
+
+        var result = await sut.GerarTokenResetarSenha(new ForgotPassViewModel { Email = user.Email });
+
+        Assert.True(result);
+        _messageBusMock.Verify(
+            x => x.PublishAsync(It.Is<EmailEvent>(e =>
+                e.TextBody.Contains("https://auth.exemplo.com/Account/ResetPassword?email=u%40teste.com&token=tok123") &&
+                !e.TextBody.Contains("//Account/ResetPassword"))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GerarTokenResetarSenha_ComResetPasswordBaseUrlConfigurado_DeveSobrescreverIssuer()
+    {
+        var sut = new AuthService(
+            _authRepositoryMock.Object,
+            _notificador,
+            Options.Create(new RabbitSettings()),
+            _signInManagerMock.Object,
+            _messageBusMock.Object,
+            _jwksServiceMock.Object,
+            Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
+            _authQueryMock.Object,
+            _configuration,
+            _emailMessageFactory,
+            Options.Create(new EmailSettings { ResetPasswordBaseUrl = "https://conta.identix.com.br/" }));
+
+        var user = new ApplicationUser { Id = "u1", Email = "u@teste.com", UserName = "u@teste.com", Nome = "User" };
+        _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
+        _authRepositoryMock.Setup(x => x.isEmailConfirmed(user)).ReturnsAsync(true);
+        _authRepositoryMock.Setup(x => x.GeraTokenReset(user)).ReturnsAsync("tok123");
+
+        var result = await sut.GerarTokenResetarSenha(new ForgotPassViewModel { Email = user.Email });
+
+        Assert.True(result);
+        _messageBusMock.Verify(
+            x => x.PublishAsync(It.Is<EmailEvent>(e =>
+                e.TextBody.Contains("https://conta.identix.com.br/Account/ResetPassword?email=u%40teste.com&token=tok123"))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GerarTokenResetarSenha_SemIssuerESemOverride_DeveLancarInvalidOperationException()
+    {
+        var emptyConfig = new ConfigurationBuilder().Build();
+        var sut = new AuthService(
+            _authRepositoryMock.Object,
+            _notificador,
+            Options.Create(new RabbitSettings()),
+            _signInManagerMock.Object,
+            _messageBusMock.Object,
+            _jwksServiceMock.Object,
+            Options.Create(new AppTokenSettings { RefreshTokenExpiration = 7 }),
+            _authQueryMock.Object,
+            emptyConfig,
+            _emailMessageFactory,
+            Options.Create(new EmailSettings()));
+
+        var user = new ApplicationUser { Id = "u1", Email = "u@teste.com", UserName = "u@teste.com", Nome = "User" };
+        _authRepositoryMock.Setup(x => x.ObterUsuarioPorEmailAsync(user.Email)).ReturnsAsync(user);
+        _authRepositoryMock.Setup(x => x.isEmailConfirmed(user)).ReturnsAsync(true);
+        _authRepositoryMock.Setup(x => x.GeraTokenReset(user)).ReturnsAsync("tok123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.GerarTokenResetarSenha(new ForgotPassViewModel { Email = user.Email }));
     }
 
     [Fact]

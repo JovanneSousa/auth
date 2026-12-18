@@ -1,0 +1,11 @@
+Olá, {{UserName}}.
+
+Recebemos uma solicitação para redefinir a senha da sua conta em {{FromName}}.
+
+Acesse o link abaixo para criar uma nova senha:
+{{ResetLink}}
+
+Se você não solicitou a redefinição de senha, ignore este e-mail com segurança. Sua senha atual permanecerá inalterada.
+
+Atenciosamente,
+Equipe {{FromName}}

@@ -18,6 +18,9 @@ namespace Identix.API.Configuration
 
             builder.Services.Configure<ObservabilitySettings>(
                 builder.Configuration.GetSection(ObservabilitySettings.SectionName));
+
+            builder.Services.Configure<EmailSettings>(
+                builder.Configuration.GetSection(EmailSettings.SectionName));
             return builder;
         }
     }

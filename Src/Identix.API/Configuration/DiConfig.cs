@@ -2,6 +2,8 @@ using Identix.API.Services;
 using Identix.Application.Queries;
 using Identix.Application.Queries.Interfaces;
 using Identix.Application.Services;
+using Identix.Application.Services.Email;
+using Identix.Domain.Ports.Messaging;
 using Identix.Infra.Interfaces;
 using Identix.Infra.Notifications;
 using Identix.Infra.Repositories;
@@ -13,7 +15,11 @@ public static class DiConfig
     public static async Task<WebApplicationBuilder> AddDiConfig(this WebApplicationBuilder builder)
     {
         // Infra
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<INotificador, Notificador>();
+        builder.Services.AddSingleton<IEmailTemplateRenderer, EmbeddedEmailTemplateRenderer>();
+        builder.Services.AddScoped<ICorrelationIdAccessor, HttpCorrelationIdAccessor>();
+        builder.Services.AddScoped<IEmailMessageFactory, EmailMessageFactory>();
 
         // Repositories
         builder.Services.AddScoped<IAuthRepository, AuthRepository>();
