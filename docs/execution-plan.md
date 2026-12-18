@@ -1,16 +1,16 @@
 # Plano de Execução — Finalização dos Fluxos de Auth, Gestão de Sistemas e Painel Admin
 
-> **Contexto:** O serviço central de identidade (`Auth.Api` + `Auth.Client`) possui a estrutura base de JWKS, Identity, Dapper e MudBlazor implementada, porém há fluxos incompletos (CRUD de sistemas, autenticação no painel admin Blazor, exclusão de usuário, expiração/rotação de refresh token) e bugs que impedem o uso seguro em produção.
+> **Contexto:** O serviço central de identidade (`Identix.API` + `Identix.Client`) possui a estrutura base de JWKS, Identity, Dapper e MudBlazor implementada, porém há fluxos incompletos (CRUD de sistemas, autenticação no painel admin Blazor, exclusão de usuário, expiração/rotação de refresh token) e bugs que impedem o uso seguro em produção.
 
 ---
 
 ## Fase 1 — Correções Críticas de Auth e Contratos (Backend)
 
 - [x] **Registrar `AppTokenSettings` no DI**
-  - Configurar `AppTokenSettings` em `Src/Auth.Api/Configuration/SettingsConfig.cs` e definir `RefreshTokenExpiration` no `appsettings.json`.
+  - Configurar `AppTokenSettings` em `Src/Identix.API/Configuration/SettingsConfig.cs` e definir `RefreshTokenExpiration` no `appsettings.json`.
   - Hoje o valor padrão fica `0`, fazendo com que todo `RefreshToken` gerado já nasça expirado.
 - [x] **Corrigir `RefreshToken.isValid()` e validar/rotacionar no `AuthService.RefreshToken`**
-  - Corrigir `Src/Auth.Domain/Entities/RefreshToken.cs` para comparar `ExpirationDate` em UTC com `DateTime.UtcNow` (remover `.ToLocalTime()`).
+  - Corrigir `Src/Identix.Domain/Entities/RefreshToken.cs` para comparar `ExpirationDate` em UTC com `DateTime.UtcNow` (remover `.ToLocalTime()`).
   - Validar se o token não está expirado em `AuthService.RefreshToken` e implementar rotação (gerar novo `RefreshToken` e invalidar o anterior).
 - [x] **Padronizar contrato de retorno do `RefreshToken`**
   - Alinhar o retorno de `POST /api/auth/refresh-token` em `AuthController.cs` com o formato de `LoginResponseViewModel` (ou contrato consistente contendo `AccessToken` + `RefreshToken`).
@@ -20,7 +20,7 @@
   - `ApplicationDbContext` define índice único composto `(SystemId, Name)` em `AspNetRoles`, permitindo nomes de role iguais em sistemas distintos.
   - Substituir o uso de `_userManager.AddToRoleAsync(user, role)` por busca explícita da role considerando `SystemId + Name` para evitar conflito ou vínculo no sistema errado.
 - [x] **Corrigir `Dapper splitOn` na listagem de usuários**
-  - Ajustar `splitOn: "RoleId, SystemId"` em `AuthQueryService.ObterUsuariosComSistemas()` (`Src/Auth.Application/Queries/AuthQueryService.cs`).
+  - Ajustar `splitOn: "RoleId, SystemId"` em `AuthQueryService.ObterUsuariosComSistemas()` (`Src/Identix.Application/Queries/AuthQueryService.cs`).
 
 ---
 
@@ -45,9 +45,9 @@
 
 ---
 
-## Fase 3 — Autenticação e Fluxos Incompletos no Painel Admin (`Auth.Client`)
+## Fase 3 — Autenticação e Fluxos Incompletos no Painel Admin (`Identix.Client`)
 
-- [x] **Implementar tela e fluxo de Login no `Auth.Client`**
+- [x] **Implementar tela e fluxo de Login no `Identix.Client`**
   - Criar página `/login` contendo **apenas os campos de login (e-mail) e senha**, sem opções de reset de senha ou criação/registro de usuário na tela de login.
   - Autenticar via `POST /api/auth/login` direcionado ao sistema `AUTH`.
   - Criar `AuthenticationStateProvider` customizado, armazenamento de `AccessToken`/`RefreshToken` e `DelegatingHandler` para injetar `Authorization: Bearer <token>` nas requisições HTTP (com renovação automática via `/api/auth/refresh-token` quando expirado).
@@ -64,10 +64,10 @@
 
 ---
 
-## Fase 4 — Qualidade e Testes (`Tests/Auth.UnitTests`)
+## Fase 4 — Qualidade e Testes (`Tests/Identix.UnitTests`)
 
 - [x] **Configurar framework de testes**
-  - Adicionar `xUnit` e `Moq` (ou `NSubstitute`) ao `Auth.UnitTests.csproj` e remover o placeholder `Class1.cs`.
+  - Adicionar `xUnit` e `Moq` (ou `NSubstitute`) ao `Identix.UnitTests.csproj` e remover o placeholder `Class1.cs`.
 - [x] **Cobrir cenários críticos com testes unitários**
   - `AuthService.LogarUsuarioAsync` (validação de credenciais, lockout, regra de permissão por sistema).
   - `AuthService.RefreshToken` (token inválido, expirado, válido e rotação).
@@ -78,8 +78,8 @@
 
 ## Critérios de Aceite
 
-1. O painel `Auth.Client` exige login (apenas login e senha, sem reset ou auto-cadastro) e envia JWT válido em todas as chamadas protegidas.
+1. O painel `Identix.Client` exige login (apenas login e senha, sem reset ou auto-cadastro) e envia JWT válido em todas as chamadas protegidas.
 2. Um administrador autenticado consegue criar, editar e remover sistemas, gerenciar roles/claims e visualizar/vincular usuários ao sistema sem erros `401` ou `NotImplementedException`.
 3. `RefreshToken` valida `ExpirationDate` configurado em `AppTokenSettings` e rotaciona o token ao ser utilizado.
 4. Endpoints administrativos (`SistemaController` e exclusão de usuários) exigem claims administrativas do sistema `AUTH`.
-5. `dotnet build auth.sln` e `dotnet test auth.sln` executam sem erros.
+5. `dotnet build Identix.sln` e `dotnet test Identix.sln` executam sem erros.

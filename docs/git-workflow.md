@@ -54,6 +54,12 @@ Adotamos **Conventional Commits** em português, claro e objetivo:
 
 > **Nota de evolução:** O histórico anterior usava `<tipo>/ <mensagem>` (ex.: `feat/ implementando refresh-tokens`). Migrar para `<tipo>(<escopo>): <mensagem>` mantém a mesma simplicidade, mas habilita geração automática de changelogs, leitura rápida por agentes de IA e filtragem por módulo.
 
+### Commits Atômicos
+Cada commit deve representar **uma única mudança lógica coesa e autocontida**:
+- **Escopo único:** Não misturar refatorações, novas funcionalidades, correções de bug e documentação não relacionada no mesmo commit.
+- **Estado compilável:** Sempre que possível, cada commit individual deve deixar o projeto em estado compilável e sem quebrar testes existentes.
+- **Fácil revisão e revert:** Se uma alteração precisar ser revertida (`git revert`) ou inspecionada (`git bisect`), o commit deve isolar exatamente aquela responsabilidade (ex.: separar migration/domínio, regra de negócio, endpoints/API, UI e testes).
+
 ### Tipos Permitidos
 | Tipo | Quando usar |
 | :--- | :--- |

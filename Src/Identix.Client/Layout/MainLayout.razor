@@ -1,0 +1,104 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+
+@inject NavigationManager Navigation
+@inject IBrowserViewportService Viewport
+
+<MudThemeProvider Theme="AuthTheme.Default" />
+<MudPopoverProvider />
+<MudDialogProvider FullWidth="true" MaxWidth="MaxWidth.Small" CloseOnEscapeKey="true" />
+<MudSnackbarProvider />
+
+@if (IsAuthenticationRoute)
+{
+    <main class="auth-login-bg">
+        @Body
+    </main>
+}
+else
+{
+    <AuthorizeView>
+        <Authorized>
+            <MudLayout>
+                <MudAppBar Elevation="0" Dense="true">
+                    <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+                                   aria-label="Abrir menu de navegação"
+                                   OnClick="() => _drawerOpen = !_drawerOpen" />
+                    <img src="images/identix-logo.png" alt="Identix" style="width:28px;height:28px;object-fit:contain;" class="mr-2" />
+                    <MudText Typo="Typo.h6" Class="auth-brand">Identix</MudText>
+                    <MudSpacer />
+                    <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                        <MudText Typo="Typo.body2" Class="mr-3 auth-user-email">@GetUserDisplay(context.User)</MudText>
+                    </MudHidden>
+                    <MudTooltip Text="@($"Sair ({GetUserDisplay(context.User)})")">
+                        <MudIconButton Icon="@Icons.Material.Filled.Logout" Color="Color.Inherit"
+                                       aria-label="Sair da aplicação" OnClick="Sair" />
+                    </MudTooltip>
+                </MudAppBar>
+
+                <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive"
+                           Breakpoint="Breakpoint.Md" Elevation="0" ClipMode="DrawerClipMode.Always">
+                    <NavMenu />
+                </MudDrawer>
+
+                <MudMainContent>
+                    <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-3 pa-sm-6 auth-content">
+                        @Body
+                    </MudContainer>
+                    <Footer />
+                </MudMainContent>
+            </MudLayout>
+        </Authorized>
+        <Authorizing>
+            <div class="auth-center">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" aria-label="Carregando aplicação" />
+            </div>
+        </Authorizing>
+        <NotAuthorized>
+            <div class="auth-center">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" aria-label="Redirecionando para login" />
+                @Body
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    private bool _drawerOpen = true;
+
+    private bool IsAuthenticationRoute =>
+        Navigation.ToBaseRelativePath(Navigation.Uri)
+            .TrimStart('/')
+            .StartsWith("authentication", StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    private async void HandleLocationChanged(object sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var bp = await Viewport.GetCurrentBreakpointAsync();
+        if (bp is Breakpoint.Xs or Breakpoint.Sm)
+        {
+            _drawerOpen = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string GetUserDisplay(ClaimsPrincipal user) =>
+        user.FindFirst("email")?.Value
+        ?? user.Identity?.Name
+        ?? user.FindFirst("sub")?.Value
+        ?? string.Empty;
+
+    private void Sair()
+    {
+        Navigation.NavigateToLogout("authentication/logout");
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
+}

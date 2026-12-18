@@ -1,0 +1,11 @@
+# Revisao obrigatoria em arquivos criticos de seguranca, autenticacao e CI/CD
+/.github/ @JovanneSousa
+/.gitleaks.toml @JovanneSousa
+/.semgrep/ @JovanneSousa
+/Dockerfile @JovanneSousa
+/Directory.Build.props @JovanneSousa
+/Src/Identix.API/Configuration/ @JovanneSousa
+/Src/Identix.API/Controllers/ConnectController.cs @JovanneSousa
+/Src/Identix.API/Controllers/AuthController.cs @JovanneSousa
+/Src/Identix.API/Services/OAuthManagementService.cs @JovanneSousa
+/Src/Identix.Application/Services/AuthService.cs @JovanneSousa

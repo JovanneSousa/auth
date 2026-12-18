@@ -1,6 +1,6 @@
-# Diretrizes de UI/UX, Identidade Visual e Regras para IAs (`Auth.Client`)
+# Diretrizes de UI/UX, Identidade Visual e Regras para IAs (`Identix.Client`)
 
-> **Propósito:** Guia oficial de design, usabilidade, responsividade e padrões de implementação para o painel administrativo **Auth Manager** (`Src/Auth.Client`). Todo agente de IA ou desenvolvedor que criar ou alterar telas, diálogos e componentes deve seguir estas regras.
+> **Propósito:** Guia oficial de design, usabilidade, responsividade e padrões de implementação para o painel administrativo **Auth Manager** (`Src/Identix.Client`). Todo agente de IA ou desenvolvedor que criar ou alterar telas, diálogos e componentes deve seguir estas regras.
 
 ---
 
@@ -135,10 +135,10 @@ Todas as telas devem ser utilizáveis de ponta a ponta em smartphones (`>= 360px
 
 ## 6. Regras Práticas para Agentes de IA ao Criar Novas Telas
 
-Antes de gerar ou editar qualquer arquivo em `Src/Auth.Client`, o agente de IA **deve** seguir este checklist:
+Antes de gerar ou editar qualquer arquivo em `Src/Identix.Client`, o agente de IA **deve** seguir este checklist:
 
 ### Faça (Obrigatório)
-- [ ] **Localização correta:** Páginas com `@page` em `Src/Auth.Client/Pages/`, modais em `Src/Auth.Client/Dialogs/`, componentes reutilizáveis em `Src/Auth.Client/Components/` (ou `Shared/`) e estrutura global em `Src/Auth.Client/Layout/`.
+- [ ] **Localização correta:** Páginas com `@page` em `Src/Identix.Client/Pages/`, modais em `Src/Identix.Client/Dialogs/`, componentes reutilizáveis em `Src/Identix.Client/Components/` (ou `Shared/`) e estrutura global em `Src/Identix.Client/Layout/`.
 - [ ] **Estados completos da tela:** Implementar explicitamente os 4 estados:
   1. `Loading` (Skeleton/Spinner)
   2. `Error` (Alerta com opção de tentar novamente)
@@ -147,7 +147,7 @@ Antes de gerar ou editar qualquer arquivo em `Src/Auth.Client`, o agente de IA *
 - [ ] **Tokens do Tema:** Usar `Color.*`, `Typo.*` e variáveis do `MudTheme` centralizado.
 - [ ] **Responsividade verificada:** Testar/revisar mentalmente e estruturalmente o comportamento nos breakpoints `xs` (`< 600px`), `sm` (`600–960px`) e `md+` (`>= 960px`).
 - [ ] **Acessibilidade básica:** `aria-label` em `MudIconButton`, `MudTooltip` em ações de ícone, foco visível e contraste adequado.
-- [ ] **Build limpo:** Executar `dotnet build Src/Auth.Client/Auth.Client.csproj` após alterações na UI.
+- [ ] **Build limpo:** Executar `dotnet build Src/Identix.Client/Identix.Client.csproj` após alterações na UI.
 
 ### Não Faça (Proibido)
 - [ ] **Não misturar Bootstrap com MudBlazor** em novos componentes (`class="btn ..."`, `class="row"`, `bi bi-*`).
@@ -161,4 +161,4 @@ Antes de gerar ou editar qualquer arquivo em `Src/Auth.Client`, o agente de IA *
 ## 7. Referências do Projeto
 - Estrutura geral e arquitetura: [CONTEXT.md](../CONTEXT.md)
 - Fluxo de branches e PRs: [docs/git-workflow.md](git-workflow.md)
-- Projeto Frontend: `Src/Auth.Client/` (`MudBlazor` 9.4.0, `.NET 10`)
+- Projeto Frontend: `Src/Identix.Client/` (`MudBlazor` 9.4.0, `.NET 10`)

@@ -1,0 +1,56 @@
+rules:
+  - id: identix-no-known-proxies-clear
+    message: >
+      Nao limpe KnownProxies ou KnownIPNetworks em ForwardedHeadersOptions.
+      Isso permite IP spoofing via X-Forwarded-For e bypass do Rate Limiting (CWE-290 / CWE-348).
+      Configure proxies/redes explicitamente em SecuritySettings:TrustedProxies ou TrustedNetworks.
+    severity: ERROR
+    languages: [csharp]
+    pattern-either:
+      - pattern: $OPTS.KnownProxies.Clear();
+      - pattern: $OPTS.KnownIPNetworks.Clear();
+    metadata:
+      cwe: "CWE-290: Authentication Bypass by Spoofing"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+
+  - id: identix-no-ef-raw-sql-interpolation
+    message: >
+      Possivel SQL Injection: evite interpolacao de strings em FromSqlRaw / ExecuteSqlRaw (CWE-89).
+      Utilize FromSqlInterpolated, ExecuteSqlInterpolated ou parametros nomeados no Dapper.
+    severity: ERROR
+    languages: [csharp]
+    pattern-either:
+      - pattern: $DB.FromSqlRaw($"...")
+      - pattern: $DB.ExecuteSqlRaw($"...")
+      - pattern: $DB.ExecuteSqlRawAsync($"...", ...)
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+
+  - id: identix-no-insecure-jwt-validation
+    message: >
+      Configuracao insegura de validacao JWT detectada (alg=none ou assinatura/emissor desabilitados) (CWE-347).
+    severity: ERROR
+    languages: [csharp]
+    pattern-either:
+      - pattern: RequireSignedTokens = false
+      - pattern: ValidateIssuerSigningKey = false
+      - pattern: SecurityAlgorithms.None
+    metadata:
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+
+  - id: identix-no-raw-markupstring-without-htmlencode
+    message: >
+      Uso de (MarkupString) com interpolacao de string sem WebUtility.HtmlEncode detectado (risco de Stored XSS - CWE-79).
+      Envolva valores dinamicos com System.Net.WebUtility.HtmlEncode(...).
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "*.razor"
+        - "*.cs"
+    pattern-regex: '\(MarkupString\)\$"[^"]*\{(?!\s*(?:System\.Net\.)?WebUtility\.HtmlEncode\()[^}]+\}[^"]*"'
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"

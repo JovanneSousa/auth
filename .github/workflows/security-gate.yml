@@ -1,0 +1,274 @@
+name: Security Gate
+
+on:
+  pull_request:
+    branches: [main, preview]
+  push:
+    branches: [main, preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 1. Secrets Detection (Gitleaks) ─────────────────────────────────────────
+  secrets-scan:
+    name: Secrets Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o gitleaks.tar.gz
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo mv gitleaks /usr/local/bin/gitleaks
+          rm -f gitleaks.tar.gz
+          gitleaks version
+
+      - name: Run Gitleaks secret scan
+        run: |
+          gitleaks detect \
+            --source . \
+            --config .gitleaks.toml \
+            --redact \
+            --verbose \
+            --exit-code 1
+
+  # ── 2. SAST (Semgrep: OWASP Top 10 + CWE Top 25 + C# + Custom Rules) ────────
+  sast-semgrep:
+    name: SAST (Semgrep OWASP & Custom)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep SAST
+        run: |
+          semgrep scan \
+            --config p/owasp-top-ten \
+            --config p/cwe-top-25 \
+            --config p/csharp \
+            --config p/dockerfile \
+            --config .semgrep/rules.yml \
+            --severity ERROR \
+            --error \
+            --sarif \
+            --output semgrep.sarif
+
+      - name: Upload Semgrep SARIF to GitHub Security
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep-sast
+
+  # ── 3. SCA & Supply Chain (NuGet Audit + Trivy FS + Dependency Review + SBOM)
+  sca-dependencies:
+    name: SCA & Supply Chain (NuGet + Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore solution
+        run: dotnet restore Identix.sln
+
+      - name: Audit NuGet packages (High/Critical block)
+        run: |
+          OUTPUT=$(dotnet list Identix.sln package --vulnerable --include-transitive)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -E "^\s*>\s+.*(High|Critical)" > /dev/null; then
+            echo "::error::Pacotes NuGet com vulnerabilidades High ou Critical detectados!"
+            exit 1
+          fi
+
+      - name: GitHub Dependency Review
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+      - name: Run Trivy Filesystem Vulnerability Scan (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-fs.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy FS SARIF to GitHub Security
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Enforce Trivy Filesystem Gate (CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom-cyclonedx.json
+          retention-days: 30
+
+  # ── 4. Container & IaC Security (Hadolint + Trivy Config + Trivy Image) ─────
+  container-security:
+    name: Container & Dockerfile Security
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Dockerfile with Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: error
+
+      - name: Scan Dockerfile misconfigurations (Trivy Config)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+      - name: Build Docker image
+        run: docker build -t identix-api:ci-scan .
+
+      - name: Scan Docker image with Trivy (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: identix-api:ci-scan
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy Image SARIF to GitHub Security
+        if: always() && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+      - name: Enforce Trivy Image Gate (CRITICAL/HIGH with fix)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: identix-api:ci-scan
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # ── 5. Build (.NET NuGetAudit) + Unit & Security Regression Tests ───────────
+  build-and-security-tests:
+    name: Build & Security Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build Release (enforces NuGetAudit NU1903/NU1904)
+        run: dotnet build Identix.sln -c Release
+
+      - name: Run Unit & Security Regression Tests
+        run: |
+          dotnet test Tests/Identix.UnitTests/Identix.UnitTests.csproj \
+            -c Release \
+            --verbosity normal \
+            --logger "trx;LogFileName=test-results.trx" \
+            --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/
+          retention-days: 14
+
+  # ── 6. Portao Agregador (Configurar este check no Branch Protection) ────────
+  security-gate:
+    name: Security Gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - secrets-scan
+      - sast-semgrep
+      - sca-dependencies
+      - container-security
+      - build-and-security-tests
+    steps:
+      - name: Evaluate all security gates
+        run: |
+          echo "secrets-scan:             ${{ needs.secrets-scan.result }}"
+          echo "sast-semgrep:             ${{ needs.sast-semgrep.result }}"
+          echo "sca-dependencies:         ${{ needs.sca-dependencies.result }}"
+          echo "container-security:       ${{ needs.container-security.result }}"
+          echo "build-and-security-tests: ${{ needs.build-and-security-tests.result }}"
+
+          if [ "${{ needs.secrets-scan.result }}" != "success" ] || \
+             [ "${{ needs.sast-semgrep.result }}" != "success" ] || \
+             [ "${{ needs.sca-dependencies.result }}" != "success" ] || \
+             [ "${{ needs.container-security.result }}" != "success" ] || \
+             [ "${{ needs.build-and-security-tests.result }}" != "success" ]; then
+            echo "::error::Security Gate BLOQUEADO — um ou mais controles de seguranca falharam."
+            exit 1
+          fi
+
+          echo "Security Gate APROVADO — todas as validacoes de seguranca passaram."
