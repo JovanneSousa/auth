@@ -138,7 +138,8 @@ namespace Identix.Infra.Repositories
                 if (matchedBySystem is not null)
                     return matchedBySystem;
 
-                return rolesWithName.Count == 1 ? rolesWithName[0] : null;
+                // Nunca retornar role de outro sistema por fallback (previne cross-system role confusion)
+                return null;
             });
 
         public async Task<bool> UsuarioPossuiRolePorIdAsync(string userId, string roleId) =>

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Claims;
+using Identix.API.Configuration;
 using Identix.Application.Services;
 using Identix.Domain.Ports.Logging;
 using Identix.Infra.Identity;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Primitives;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
@@ -29,6 +31,7 @@ public sealed class ConnectController(
     [HttpGet("~/connect/authorize")]
     [HttpPost("~/connect/authorize")]
     [IgnoreAntiforgeryToken]
+    [EnableRateLimiting(SecurityConfig.TokenPolicy)]
     public async Task<IActionResult> Authorize()
     {
         var request = HttpContext.GetOpenIddictServerRequest()
@@ -97,6 +100,7 @@ public sealed class ConnectController(
 
     [HttpPost("~/connect/token")]
     [IgnoreAntiforgeryToken]
+    [EnableRateLimiting(SecurityConfig.TokenPolicy)]
     [Produces("application/json")]
     public async Task<IActionResult> Exchange()
     {

@@ -1,14 +1,17 @@
 using System.ComponentModel.DataAnnotations;
+using Identix.API.Configuration;
 using Identix.Domain.Ports.Logging;
 using Identix.Infra.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Identix.API.Pages.Account;
 
 [AllowAnonymous]
+[EnableRateLimiting(SecurityConfig.LoginPolicy)]
 public sealed class LoginModel(
     SignInManager<ApplicationUser> signInManager,
     IAppLogger<LoginModel> logger) : PageModel
@@ -89,9 +92,8 @@ public sealed class LoginModel(
                 remoteIp);
         }
 
-        ErrorMessage = result.IsLockedOut
-            ? "Conta temporariamente bloqueada por tentativas inválidas. Tente novamente mais tarde."
-            : "E-mail ou senha incorretos.";
+        // Resposta uniforme (anti-enumeração de contas bloqueadas vs inexistentes)
+        ErrorMessage = "E-mail ou senha incorretos.";
 
         return Page();
     }
