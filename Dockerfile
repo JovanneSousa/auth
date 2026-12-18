@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS blazor-build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS blazor-build
 WORKDIR /src
 
 COPY Identix.sln ./
@@ -7,7 +7,7 @@ COPY Src/ ./Src/
 RUN dotnet restore Src/Identix.Client/Identix.Client.csproj && \
     dotnet publish Src/Identix.Client/Identix.Client.csproj -c Release -o /blazor/publish
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS api-build
 WORKDIR /src
 
 COPY Identix.sln ./
