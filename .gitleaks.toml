@@ -1,0 +1,28 @@
+title = "Identix Security Gate - Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "identix-dotnet-connection-string-password"
+description = "Connection string .NET/PostgreSQL/RabbitMQ com senha hardcoded"
+regex = '''(?i)(?:Server|Host|Data Source|Database|User Id|Username|Uid|Initial Catalog)\s*=[^;\r\n]+;\s*(?:Password|Pwd)\s*=\s*[^;"'\s\$\{]{6,}'''
+tags = ["secret", "database", "dotnet"]
+
+[[rules]]
+id = "identix-oauth-certificate-base64"
+description = "Certificado X.509 em Base64 hardcoded em configuracao"
+regex = '''(?i)(SigningCertificateBase64|EncryptionCertificateBase64)["']?\s*[:=]\s*["'][A-Za-z0-9+/=]{60,}["']'''
+tags = ["secret", "oauth", "certificate"]
+
+[allowlist]
+description = "Allowlist cirurgica apenas para fixtures de teste e exemplos de documentacao"
+paths = [
+  '''^Tests/Identix\.UnitTests/.*\.cs$''',
+  '''^Src/Identix\.API/identix\.http$''',
+  '''^docs/.*\.md$''',
+  '''^\.semgrep/rules\.yml$'''
+]
+regexes = [
+  '''eyJhbGciOiJIUzI1NiIs\.\.\.'''
+]
