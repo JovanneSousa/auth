@@ -1,17 +1,15 @@
+using Identix.Application.Events;
 using Identix.Application.Queries.Interfaces;
 using Identix.Application.Services.Email;
 using Identix.Domain.Entities;
 using Identix.Domain.Extensions;
 using Identix.Domain.Models;
 using Identix.Domain.Ports.Logging;
+using Identix.Domain.Ports.Messaging;
 using Identix.Domain.ViewModel;
 using Identix.Infra.Identity;
 using Identix.Infra.Interfaces;
 using Identix.Infra.Logging;
-using Bus;
-using FluentValidation.Results;
-using Messages;
-using Messages.Integration;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -20,7 +18,6 @@ using NetDevPack.Security.Jwt.Core.Interfaces;
 using System.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using FV = FluentValidation.Results;
 
 namespace Identix.Application.Services;
 
@@ -31,7 +28,7 @@ public class AuthService : BaseService, IAuthService
 {
     private readonly IAuthRepository _authRepository;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly IMessageBus _messageBus;
+    private readonly IIntegrationMessageBus _messageBus;
     private readonly IAuthQueryService _authQuery;
     private readonly IJwtService _jwksService;
     private readonly AppTokenSettings _appTokenSettings;
@@ -43,9 +40,8 @@ public class AuthService : BaseService, IAuthService
     public AuthService(
         IAuthRepository authRepository,
         INotificador notificador,
-        IOptions<RabbitSettings> rabbitSettings,
         SignInManager<ApplicationUser> signInManager,
-        IMessageBus messageBus,
+        IIntegrationMessageBus messageBus,
         IJwtService jwksService,
         IOptions<AppTokenSettings> appTokenSettings,
         IAuthQueryService authQuery,
@@ -135,7 +131,7 @@ public class AuthService : BaseService, IAuthService
         {
             var usuarioRegistrado = await RegistraUsuario(user, registerUser);
 
-            if (usuarioRegistrado == null || !usuarioRegistrado.ValidationResult.IsValid)
+            if (usuarioRegistrado == null || !usuarioRegistrado.IsValid)
             {
                 if (novoUsuarioCriado)
                 {
@@ -373,7 +369,7 @@ public class AuthService : BaseService, IAuthService
         return RetornaErroProcessamento<bool>("Usuário não tem permissão nesse sistema!");
     }
 
-    private async Task<ResponseMessage> RegistraUsuario(ApplicationUser usuario, RegisterUserViewModel registerUser)
+    private async Task<IntegrationResponse> RegistraUsuario(ApplicationUser usuario, RegisterUserViewModel registerUser)
     {
         var usuarioRegistrado = new UsuarioRegistradoIntegrationEvent
         {
@@ -385,15 +381,12 @@ public class AuthService : BaseService, IAuthService
         try
         {
             var usuarioResult =
-                await _messageBus.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(usuarioRegistrado);
+                await _messageBus.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(usuarioRegistrado);
 
-            if (!usuarioResult.ValidationResult.IsValid)
+            if (!usuarioResult.IsValid)
             {
-
-                var errors = usuarioResult.ValidationResult.Errors;
-
-                foreach (var error in errors)
-                    _notificador.Handle(error.ErrorMessage);
+                foreach (var error in usuarioResult.Errors)
+                    _notificador.Handle(error);
 
                 return usuarioResult;
             }
@@ -408,13 +401,7 @@ public class AuthService : BaseService, IAuthService
                 usuario.Id,
                 registerUser.System);
             _notificador.Handle("Erro ao cadastrar usuário no sistema");
-            return new ResponseMessage(
-                    new ValidationResult(
-                        [
-                            new FV.ValidationFailure("", "Erro de integração")
-                        ]
-                    )
-                );
+            return IntegrationResponse.Failure("Erro de integração");
         }
     }
 

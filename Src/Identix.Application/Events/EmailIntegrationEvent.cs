@@ -1,12 +1,10 @@
-using Messages;
-
 namespace Identix.Application.Events;
 
 /// <summary>
 /// Contrato de integração para publicação de e-mails no RabbitMQ.
-/// Mantém o nome de tipo <c>EmailIntegrationEvent</c> para preservar o roteamento configurado no MessageBus.
+/// Mantém o nome de tipo <c>EmailIntegrationEvent</c> para preservar o roteamento configurado na mensageria.
 /// </summary>
-public class EmailIntegrationEvent : IntegrationEvent
+public class EmailIntegrationEvent
 {
     public required string EventId { get; init; }
     public required string SchemaVersion { get; init; }

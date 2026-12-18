@@ -45,7 +45,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-builder = await builder.AddMessageBus();
+builder.AddMessageBus();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.AddApiVersioningConfig();

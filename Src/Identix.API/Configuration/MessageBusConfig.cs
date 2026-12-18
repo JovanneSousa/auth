@@ -1,15 +1,18 @@
-using Configuration;
+using Identix.Application.Events;
+using Identix.Infra.Messaging;
 
-namespace Identix.API.Configuration
+namespace Identix.API.Configuration;
+
+public static class MessageBusConfig
 {
-    public static class MessageBusConfig
+    public static WebApplicationBuilder AddMessageBus(this WebApplicationBuilder builder)
     {
-        public static async Task<WebApplicationBuilder> AddMessageBus(this WebApplicationBuilder builder)
-        {
-            await builder.Services
-                .AddRabbitConfiguration(builder.Configuration);
+        builder.Host.AddWolverineMessaging(
+            builder.Services,
+            builder.Configuration,
+            typeof(EmailIntegrationEvent),
+            typeof(UsuarioRegistradoIntegrationEvent));
 
-            return builder;
-        }
+        return builder;
     }
 }
