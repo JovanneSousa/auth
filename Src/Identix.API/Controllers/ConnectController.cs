@@ -220,6 +220,27 @@ public sealed class ConnectController(
             claims[Claims.EmailVerified] = user.EmailConfirmed;
         }
 
+        if (User.HasScope(Scopes.Roles))
+        {
+            var roles = User.FindAll(Claims.Role)
+                .Select(c => c.Value)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (roles.Length > 0)
+                claims[Claims.Role] = roles;
+        }
+
+        var permissions = User.FindAll("permission")
+            .Select(c => c.Value)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (permissions.Length > 0)
+            claims["permission"] = permissions;
+
         return Ok(claims);
     }
 
@@ -258,11 +279,12 @@ public sealed class ConnectController(
         string errorCode)
     {
         var userClaims = await authRepository.ObterClaimsPorUsuarioAsync(user);
-        var permissionsResult = OidcClaimsHelper.FilterAndValidatePermissions(userClaims, resources);
+        var userRoles = await authRepository.ObterRolesComSistemaPorUsuarioAsync(user);
+        var accessResult = OidcClaimsHelper.FilterAndValidateAccess(userClaims, userRoles, resources);
 
-        if (!permissionsResult.HasAccess)
+        if (!accessResult.HasAccess)
         {
-            var denied = string.Join(", ", permissionsResult.DeniedResources);
+            var denied = string.Join(", ", accessResult.DeniedResources);
             logger.LogWarning(
                 "Acesso OIDC negado por falta de permissão nos recursos solicitados. UserId: {UserId}, DeniedResources: {DeniedResources}",
                 user.Id,
@@ -289,7 +311,12 @@ public sealed class ConnectController(
                 .SetClaim(Claims.Email, user.Email)
                 .SetClaim(Claims.EmailVerified, user.EmailConfirmed);
 
-        foreach (var permission in permissionsResult.AllowedPermissions)
+        foreach (var role in accessResult.AllowedRoles)
+        {
+            identity.AddClaim(new Claim(Claims.Role, role));
+        }
+
+        foreach (var permission in accessResult.AllowedPermissions)
         {
             identity.AddClaim(new Claim("permission", permission.Value));
         }
