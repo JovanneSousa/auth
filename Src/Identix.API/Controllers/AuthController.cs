@@ -1,11 +1,15 @@
 using Asp.Versioning;
+using Identix.API.Configuration;
 using Identix.API.Controllers;
+using Identix.Domain.Entities;
 using Identix.Domain.Models;
 using Identix.Domain.ViewModel;
 using Identix.Infra.Interfaces;
 using Jovanne.Jwks.Client.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace Identix.API.Controllers
 {
@@ -19,14 +23,17 @@ namespace Identix.API.Controllers
     public class AuthController : ApiController
     {
         private readonly IAuthService _authService;
+        private readonly SecuritySettings _securitySettings;
 
         public AuthController
             (
             INotificador notificador,
-            IAuthService authService
+            IAuthService authService,
+            IOptions<SecuritySettings>? securitySettings = null
             ) : base(notificador)
         {
             _authService = authService;
+            _securitySettings = securitySettings?.Value ?? new SecuritySettings();
         }
 
         /// <summary>
@@ -35,6 +42,7 @@ namespace Identix.API.Controllers
         /// <param name="registerUser">Dados de registro do usuário.</param>
         /// <returns>Retorna o ID do usuário criado em caso de sucesso.</returns>
         [HttpPost("registrar")]
+        [EnableRateLimiting(SecurityConfig.RegisterPolicy)]
         public async Task<ActionResult> Registrar(RegisterUserViewModel registerUser) =>
             CustomResponse(await _authService.AdicionarUsuarioAsync(registerUser, isAdminRegistration: false));
 
@@ -67,9 +75,17 @@ namespace Identix.API.Controllers
         /// <param name="loginUser">Credenciais de acesso e sistema alvo.</param>
         /// <returns>Objeto contendo o token de acesso gerado.</returns>
         [HttpPost("login")]
+        [EnableRateLimiting(SecurityConfig.LoginPolicy)]
         [Obsolete("Endpoint legado v1. Migre para o fluxo OAuth 2.0 / OIDC (/.well-known/openid-configuration).")]
         public async Task<ActionResult> Login(LoginUserViewModel loginUser)
         {
+            if (!_securitySettings.EnableLegacyV1Auth)
+                return StatusCode(StatusCodes.Status410Gone, new
+                {
+                    success = false,
+                    errors = new[] { "Endpoint legado v1 desabilitado. Utilize o fluxo OAuth 2.0 / OIDC (/.well-known/openid-configuration)." }
+                });
+
             Response.Headers["Deprecation"] = "true";
             Response.Headers.Append("Link", "</.well-known/openid-configuration>; rel=\"successor-version\"");
             return CustomResponse(new { token = await _authService.LogarUsuarioAsync(loginUser) });
@@ -88,6 +104,7 @@ namespace Identix.API.Controllers
         /// <param name="data">Dados contendo o e-mail do usuário.</param>
         /// <returns>Confirmação da solicitação.</returns>
         [HttpPost("forgot-password")]
+        [EnableRateLimiting(SecurityConfig.RecoveryPolicy)]
         public async Task<ActionResult<string>> ForgotPassword(ForgotPassViewModel data)
             => CustomResponse(await _authService.GerarTokenResetarSenha(data));
 
@@ -97,6 +114,7 @@ namespace Identix.API.Controllers
         /// <param name="data">Dados contendo o token e a nova senha.</param>
         /// <returns>Resultado da operação de redefinição.</returns>
         [HttpPost("reset-pass")]
+        [EnableRateLimiting(SecurityConfig.RecoveryPolicy)]
         public async Task<ActionResult<string>> ResetPass(ResetPassViewModel data)
             => CustomResponse(await _authService.RecuperarSenha(data));
 
@@ -128,9 +146,17 @@ namespace Identix.API.Controllers
         /// <param name="refreshTokenViewModel">refresh token e sistema.</param>
         /// <returns>Objeto contendo o token de acesso e refresh token gerados.</returns>
         [HttpPost("refresh-token")]
+        [EnableRateLimiting(SecurityConfig.TokenPolicy)]
         [Obsolete("Endpoint legado v1. Migre para POST /connect/token (grant_type=refresh_token).")]
         public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestViewModel refreshTokenViewModel)
         {
+            if (!_securitySettings.EnableLegacyV1Auth)
+                return StatusCode(StatusCodes.Status410Gone, new
+                {
+                    success = false,
+                    errors = new[] { "Endpoint legado v1 desabilitado. Utilize POST /connect/token (grant_type=refresh_token)." }
+                });
+
             Response.Headers["Deprecation"] = "true";
             Response.Headers.Append("Link", "</.well-known/openid-configuration>; rel=\"successor-version\"");
             return CustomResponse(new { token = await _authService.RefreshToken(refreshTokenViewModel) });

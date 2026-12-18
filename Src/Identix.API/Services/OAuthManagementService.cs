@@ -13,7 +13,8 @@ public sealed class OAuthManagementService(
     IOpenIddictApplicationManager applicationManager,
     IOpenIddictScopeManager scopeManager,
     INotificador notificador,
-    IAppLogger<OAuthManagementService> logger) : IOAuthScopeSyncService
+    IAppLogger<OAuthManagementService> logger,
+    IHostEnvironment? hostEnvironment = null) : IOAuthScopeSyncService
 {
     private const string ReservedClientId = "auth-client";
     private const string ReservedScopeName = "auth.api";
@@ -419,12 +420,20 @@ public sealed class OAuthManagementService(
         };
     }
 
-    private static bool TryParseStrictUri(string rawUri, out Uri uri)
+    private bool TryParseStrictUri(string rawUri, out Uri uri)
     {
         var trimmed = rawUri.Trim();
         if (trimmed.Contains('*') ||
             !Uri.TryCreate(trimmed, UriKind.Absolute, out uri!) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            uri = null!;
+            return false;
+        }
+
+        // Em produção exige HTTPS (permite HTTP apenas em loopback conforme RFC 8252 para apps nativos/dev)
+        var isDevelopment = hostEnvironment?.IsDevelopment() ?? false;
+        if (!isDevelopment && uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
         {
             uri = null!;
             return false;

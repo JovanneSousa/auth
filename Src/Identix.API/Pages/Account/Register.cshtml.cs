@@ -1,15 +1,18 @@
 using System.ComponentModel.DataAnnotations;
+using Identix.API.Configuration;
 using Identix.Domain.ViewModel;
 using Identix.Infra.Data;
 using Identix.Infra.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Identix.API.Pages.Account;
 
 [AllowAnonymous]
+[EnableRateLimiting(SecurityConfig.RegisterPolicy)]
 public sealed class RegisterModel(
     IAuthService authService,
     INotificador notificador,
@@ -102,8 +105,7 @@ public sealed class RegisterModel(
         return RedirectToPage("/Account/Login", new
         {
             returnUrl = ReturnUrl,
-            status = "registered",
-            email = Email.Trim()
+            status = "registered"
         });
     }
 

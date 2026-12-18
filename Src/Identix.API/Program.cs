@@ -37,13 +37,7 @@ builder.Services
         (builder.Configuration, allowHttpJwks);
 
 builder.AddOpenIddictConfig(configuredIssuer);
-
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+builder.AddSecurityConfig();
 
 builder.AddMessageBus();
 
@@ -53,6 +47,7 @@ builder.AddApiVersioningConfig();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseSecurityHeaders();
 app.UseObservabilityPipeline();
 
 // Configure the HTTP request pipeline.
@@ -81,6 +76,7 @@ else
 app.UseStaticFiles();
 
 app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseMiddleware<Identix.API.Middlewares.ActorLoggingMiddleware>();
@@ -110,3 +106,5 @@ finally
 {
     SerilogLokiConfigurator.FlushAndClose();
 }
+
+public partial class Program;

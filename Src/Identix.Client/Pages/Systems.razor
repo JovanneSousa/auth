@@ -379,7 +379,7 @@
     {
         bool? confirm = await DialogService.ShowMessageBoxAsync(
                 title: "Confirmar exclusão",
-                markupMessage: (MarkupString)$"Deseja excluir a claim <b>{claim.ClaimValue}</b> permanentemente?",
+                markupMessage: (MarkupString)$"Deseja excluir a claim <b>{System.Net.WebUtility.HtmlEncode(claim.ClaimValue)}</b> permanentemente?",
                 yesText: "Excluir",
                 noText: "Cancelar");
 
@@ -426,7 +426,7 @@
     {
         bool? confirm = await DialogService.ShowMessageBoxAsync(
                 title: "Confirmar exclusão",
-                markupMessage: (MarkupString)$"Deseja excluir o perfil <b>{role.Name}</b> permanentemente?",
+                markupMessage: (MarkupString)$"Deseja excluir o perfil <b>{System.Net.WebUtility.HtmlEncode(role.Name)}</b> permanentemente?",
                 yesText: "Excluir",
                 noText: "Cancelar");
 
@@ -471,7 +471,7 @@
     {
         bool? confirm = await DialogService.ShowMessageBoxAsync(
             title: "Confirmar exclusão",
-            markupMessage: (MarkupString)$"Deseja excluir o sistema <b>{sys.Name}</b> permanentemente?",
+            markupMessage: (MarkupString)$"Deseja excluir o sistema <b>{System.Net.WebUtility.HtmlEncode(sys.Name)}</b> permanentemente?",
             yesText: "Excluir",
             noText: "Cancelar");
 

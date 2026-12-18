@@ -27,4 +27,7 @@ ENV ASPNETCORE_URLS=http://+:8080
 
 EXPOSE 8080
 
+# Executa como usuário não-root nativo das imagens oficiais .NET
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "Identix.API.dll"]

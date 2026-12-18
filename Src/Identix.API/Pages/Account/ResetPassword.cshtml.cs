@@ -1,13 +1,16 @@
 using System.ComponentModel.DataAnnotations;
+using Identix.API.Configuration;
 using Identix.Domain.ViewModel;
 using Identix.Infra.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Identix.API.Pages.Account;
 
 [AllowAnonymous]
+[EnableRateLimiting(SecurityConfig.RecoveryPolicy)]
 public sealed class ResetPasswordModel(
     IAuthService authService,
     INotificador notificador) : PageModel
@@ -68,6 +71,6 @@ public sealed class ResetPasswordModel(
             return Page();
         }
 
-        return RedirectToPage("/Account/Login", new { status = "reset", email = Email.Trim() });
+        return RedirectToPage("/Account/Login", new { status = "reset" });
     }
 }
