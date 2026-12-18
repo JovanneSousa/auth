@@ -66,9 +66,6 @@ public static class WolverineMessagingExtensions
                 ex.ExchangeType = ExchangeType.Topic;
                 ex.IsDurable = true;
                 ex.AutoDelete = false;
-
-                if (!string.IsNullOrWhiteSpace(userRoute.Queue))
-                    ex.BindQueue(userRoute.Queue, userRoute.RoutingKey);
             });
 
             opts.PublishMessage(emailEventType)

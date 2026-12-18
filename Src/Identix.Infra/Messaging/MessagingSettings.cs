@@ -53,5 +53,4 @@ public sealed class MessagingRouteSettings
 {
     public string Exchange { get; set; } = string.Empty;
     public string RoutingKey { get; set; } = string.Empty;
-    public string? Queue { get; set; }
 }
