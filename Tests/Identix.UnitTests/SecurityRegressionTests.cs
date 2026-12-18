@@ -54,6 +54,8 @@ public class SecurityRegressionTests
 
         builder.Configuration.AddInMemoryCollection(config);
         builder.AddSecurityConfig();
+        builder.Configuration["FrontEndSettings:AllowedApps:0"] = "https://admin.example.com";
+        builder.AddCorsConfig();
 
         var app = builder.Build();
         if (simulatedRemoteIp is not null)
@@ -66,13 +68,22 @@ public class SecurityRegressionTests
         }
         app.UseForwardedHeaders();
         app.UseSecurityHeaders();
+        app.UseWhen(
+            ctx => CorsConfig.IsOidcDiscoveryPath(ctx.Request.Path),
+            branch => branch.UseCors(CorsConfig.OidcDiscoveryPolicy));
+        app.UseWhen(
+            ctx => !CorsConfig.IsOidcDiscoveryPath(ctx.Request.Path),
+            branch => branch.UseCors("Production"));
         app.UseRouting();
         app.UseRateLimiter();
 
         app.MapGet("/api/auth/ping", () => Results.Ok(new { ok = true }))
             .RequireRateLimiting(SecurityConfig.LoginPolicy);
 
+        app.MapGet("/Account/Login", () => Results.Ok(new { ok = true }));
         app.MapGet("/Account/ResetPassword", () => Results.Ok(new { ok = true }));
+        app.MapGet("/.well-known/openid-configuration", () => Results.Ok(new { issuer = "https://auth.example.com/" }));
+        app.MapGet("/.well-known/jwks", () => Results.Ok(new { keys = Array.Empty<object>() }));
         app.MapGet("/connect/token", () => Results.Ok(new { ok = true }));
         app.MapGet("/public", () => Results.Ok(new { ok = true }));
         app.MapGet("/client-ip", (HttpContext ctx) => Results.Text(ctx.Connection.RemoteIpAddress?.ToString() ?? "null"));
@@ -111,6 +122,50 @@ public class SecurityRegressionTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString() ?? string.Empty);
+        Assert.Contains("form-action 'self'", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
+    public async Task SecurityHeaders_AccountLogin_DeveOmitirFormActionSelfParaPermitirRedirectOidcExterno()
+    {
+        await using var app = await CreateSecurityPipelineAppAsync();
+        using var client = app.GetTestClient();
+
+        var response = await client.GetAsync("/Account/Login");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var csp = response.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("frame-ancestors 'none'", csp);
+        Assert.Contains("object-src 'none'", csp);
+        Assert.DoesNotContain("form-action", csp);
+    }
+
+    [Fact]
+    public async Task Cors_OidcDiscoveryEJwks_DevePermitirQualquerOrigemSemLiberarDemaisRotas()
+    {
+        await using var app = await CreateSecurityPipelineAppAsync();
+        using var client = app.GetTestClient();
+
+        using var discoveryReq = new HttpRequestMessage(HttpMethod.Get, "/.well-known/openid-configuration");
+        discoveryReq.Headers.Add("Origin", "https://grafana.outro-dominio.com");
+        var discoveryRes = await client.SendAsync(discoveryReq);
+
+        Assert.Equal(HttpStatusCode.OK, discoveryRes.StatusCode);
+        Assert.Equal("*", discoveryRes.Headers.GetValues("Access-Control-Allow-Origin").Single());
+
+        using var jwksReq = new HttpRequestMessage(HttpMethod.Get, "/.well-known/jwks");
+        jwksReq.Headers.Add("Origin", "https://grafana.outro-dominio.com");
+        var jwksRes = await client.SendAsync(jwksReq);
+
+        Assert.Equal(HttpStatusCode.OK, jwksRes.StatusCode);
+        Assert.Equal("*", jwksRes.Headers.GetValues("Access-Control-Allow-Origin").Single());
+
+        using var privateReq = new HttpRequestMessage(HttpMethod.Get, "/public");
+        privateReq.Headers.Add("Origin", "https://grafana.outro-dominio.com");
+        var privateRes = await client.SendAsync(privateReq);
+
+        Assert.Equal(HttpStatusCode.OK, privateRes.StatusCode);
+        Assert.False(privateRes.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]

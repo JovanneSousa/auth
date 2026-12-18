@@ -84,6 +84,8 @@ public class OidcClaimsHelperTests
     [InlineData("email", new[] { "openid", "email" }, true, true)]
     [InlineData("email", new[] { "openid", "profile" }, true, false)]
     [InlineData("email_verified", new[] { "openid", "email" }, true, true)]
+    [InlineData("role", new[] { "openid", "roles" }, true, true)]
+    [InlineData("role", new[] { "openid", "profile" }, false, false)]
     [InlineData("sub", new[] { "openid" }, true, true)]
     public void GetClaimDestinations_ClaimsOidc_DevemRespeitarScopesConcedidos(
         string claimType,
@@ -95,5 +97,50 @@ public class OidcClaimsHelperTests
 
         Assert.Equal(expectedAccess, toAccess);
         Assert.Equal(expectedId, toId);
+    }
+
+    [Fact]
+    public void FilterAndValidateAccess_UsuarioComRoleNoSistemaESemClaims_DevePermitirEExporRoleDoSistema()
+    {
+        var userRoles = new[]
+        {
+            ("GRAFANA", "GRAFANA:ADMIN"),
+            ("AUTH", "AUTH:ADMIN")
+        };
+
+        var result = OidcClaimsHelper.FilterAndValidateAccess([], userRoles, ["GRAFANA"]);
+
+        Assert.True(result.HasAccess);
+        Assert.Empty(result.AllowedPermissions);
+        Assert.Empty(result.DeniedResources);
+        Assert.Single(result.AllowedRoles);
+        Assert.Equal("GRAFANA:ADMIN", result.AllowedRoles[0]);
+    }
+
+    [Fact]
+    public void FilterAndValidateAccess_SemRecursosSolicitados_NaoDeveVazarRolesNemPermissoes()
+    {
+        var userClaims = new[] { new Claim("permission", "AUTH:LER") };
+        var userRoles = new[] { ("GRAFANA", "GRAFANA:ADMIN") };
+
+        var result = OidcClaimsHelper.FilterAndValidateAccess(userClaims, userRoles, []);
+
+        Assert.True(result.HasAccess);
+        Assert.Empty(result.AllowedPermissions);
+        Assert.Empty(result.AllowedRoles);
+    }
+
+    [Fact]
+    public void FilterAndValidateAccess_UsuarioSemRoleESemClaimNoRecurso_DeveNegarAcesso()
+    {
+        var userClaims = new[] { new Claim("permission", "FIN:LER") };
+        var userRoles = new[] { ("FIN", "FIN:USER") };
+
+        var result = OidcClaimsHelper.FilterAndValidateAccess(userClaims, userRoles, ["GRAFANA"]);
+
+        Assert.False(result.HasAccess);
+        Assert.Empty(result.AllowedPermissions);
+        Assert.Empty(result.AllowedRoles);
+        Assert.Contains("GRAFANA", result.DeniedResources);
     }
 }
