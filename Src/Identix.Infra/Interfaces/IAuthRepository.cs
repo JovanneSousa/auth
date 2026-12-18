@@ -90,6 +90,11 @@ namespace Identix.Infra.Interfaces
         Task<IList<string>> ObterNomeDasRolesPorUsuarioAsync(ApplicationUser user);
 
         /// <summary>
+        /// Obtém os pares (SystemName, RoleName) dos perfis vinculados a um usuário.
+        /// </summary>
+        Task<IList<(string SystemName, string RoleName)>> ObterRolesComSistemaPorUsuarioAsync(ApplicationUser user);
+
+        /// <summary>
         /// Obtém um perfil (Role) pelo seu identificador único.
         /// </summary>
         Task<ApplicationRole?> ObterRolePorId(string id);

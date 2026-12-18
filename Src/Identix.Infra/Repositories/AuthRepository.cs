@@ -93,6 +93,21 @@ namespace Identix.Infra.Repositories
         // Roles
         public async Task<IList<string>> ObterNomeDasRolesPorUsuarioAsync(ApplicationUser user) =>
             await ExecuteAsync(async () => await _userManager.GetRolesAsync(user));
+
+        public async Task<IList<(string SystemName, string RoleName)>> ObterRolesComSistemaPorUsuarioAsync(ApplicationUser user) =>
+            await ExecuteAsync(async () =>
+            {
+                var rows = await (from ur in _context.UserRoles.AsNoTracking()
+                                  join r in _context.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                  join s in _context.SystemEntity.AsNoTracking() on r.SystemId equals s.Id
+                                  where ur.UserId == user.Id && r.Name != null && s.Name != null
+                                  select new { SystemName = s.Name, RoleName = r.Name! })
+                    .ToListAsync();
+
+                return (IList<(string SystemName, string RoleName)>)rows
+                    .Select(x => (x.SystemName, x.RoleName))
+                    .ToList();
+            }) ?? new List<(string SystemName, string RoleName)>();
         public async Task<ApplicationRole?> ObterRolePorId(string id)
             => await _roleManager.FindByIdAsync(id);
         public async Task<ApplicationRole?> ObterRolePorNomeAsync(string nome) =>
