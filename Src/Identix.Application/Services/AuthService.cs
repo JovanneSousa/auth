@@ -120,13 +120,21 @@ public class AuthService : BaseService, IAuthService
                 await _signInManager.CheckPasswordSignInAsync(usuarioExistente, registerUser.Password, lockoutOnFailure: true));
 
             if (executaLogin is null || !executaLogin.Succeeded)
-                return RetornaErroProcessamento<string?>("A senha deve ser a mesma do outro sistema para a liberação de permissão!");
+            {
+                return RetornaErroProcessamento<string?>(isAdminRegistration
+                    ? "A senha deve ser a mesma do outro sistema para a liberação de permissão!"
+                    : "Não foi possível concluir o cadastro. Verifique os dados informados.");
+            }
 
             var jaPossuiRole = await ExecuteAsync(async () =>
                 await _authRepository.UsuarioPossuiRolePorIdAsync(usuarioExistente.Id, roleEntity.Id));
 
             if (jaPossuiRole)
-                return RetornaErroProcessamento<string?>("O usuário ja tem esse perfil!");
+            {
+                return RetornaErroProcessamento<string?>(isAdminRegistration
+                    ? "O usuário ja tem esse perfil!"
+                    : "Não foi possível concluir o cadastro. Verifique os dados informados.");
+            }
 
             user = usuarioExistente;
         }
@@ -244,21 +252,18 @@ public class AuthService : BaseService, IAuthService
 
     public async Task<bool> RecuperarSenha(ResetPassViewModel data)
     {
-        if (string.IsNullOrEmpty(data.Email))
-            return RetornaErroProcessamento<bool>("Email inválido!");
+        if (string.IsNullOrEmpty(data.Email) || string.IsNullOrEmpty(data.Password) || string.IsNullOrEmpty(data.Token))
+            return RetornaErroProcessamento<bool>("Não foi possível redefinir a senha. Verifique os dados informados.");
 
         var user = await _authRepository.ObterUsuarioPorEmailAsync(data.Email);
         if (user == null)
-            return RetornaErroProcessamento<bool>("Usuário não encontrado!");
-
-        if (string.IsNullOrEmpty(data.Password) || string.IsNullOrEmpty(data.Token))
-            return RetornaErroProcessamento<bool>("token inválido");
+            return RetornaErroProcessamento<bool>("Não foi possível redefinir a senha. Verifique os dados informados.");
 
         var result = await _authRepository.ResetarSenha(user, data.Token, data.Password);
         if (!result.Succeeded)
         {
             _logger.LogWarning("Falha ao redefinir senha. UserId: {UserId}", user.Id);
-            return RetornaErroProcessamento<bool>("Houve um erro atualizando a senha!");
+            return RetornaErroProcessamento<bool>("Não foi possível redefinir a senha. Verifique os dados informados.");
         }
 
         _logger.LogInformation("Senha redefinida com sucesso. UserId: {UserId}", user.Id);
@@ -445,12 +450,14 @@ public class AuthService : BaseService, IAuthService
         var key = await _jwksService.GetCurrentSigningCredentials();
         var issuer = ObterIssuerObrigatorio();
 
+        var accessTokenMinutes = Math.Max(1, _appTokenSettings.AccessTokenExpirationMinutes);
+
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Issuer = issuer,
             Audience = audience,
-            Expires = DateTime.UtcNow.AddHours(1),
+            Expires = DateTime.UtcNow.AddMinutes(accessTokenMinutes),
             SigningCredentials = key
         };
 
@@ -489,12 +496,14 @@ public class AuthService : BaseService, IAuthService
 
     private LoginResponseViewModel MontarLoginResponse(ApplicationUser user, string token, IEnumerable<Claim> claims, string refreshToken)
     {
+        var accessTokenMinutes = Math.Max(1, _appTokenSettings.AccessTokenExpirationMinutes);
+
         return new LoginResponseViewModel
         {
             AccessToken = token,
             RefreshToken = refreshToken,
             ExpiresIn = TimeSpan
-                .FromHours(1)
+                .FromMinutes(accessTokenMinutes)
                 .TotalSeconds,
             UserToken = new UserTokenViewModel
             {
