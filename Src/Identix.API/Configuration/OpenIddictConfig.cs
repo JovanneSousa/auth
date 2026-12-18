@@ -63,6 +63,7 @@ public static class OpenIddictConfig
                     Scopes.OpenId,
                     Scopes.Profile,
                     Scopes.Email,
+                    Scopes.Roles,
                     Scopes.OfflineAccess,
                     "auth.api");
 

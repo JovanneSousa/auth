@@ -2,6 +2,8 @@ namespace Identix.API.Configuration;
 
 public static class CorsConfig
 {
+    public const string OidcDiscoveryPolicy = "OidcDiscovery";
+
     public static WebApplicationBuilder AddCorsConfig(this WebApplicationBuilder builder)
     {
         var allowedOrigin = builder.Configuration
@@ -24,7 +26,16 @@ public static class CorsConfig
                       .AllowAnyMethod()
                       .AllowCredentials()
                       .AllowAnyHeader());
+            options.AddPolicy(OidcDiscoveryPolicy,
+                policy => policy
+                    .AllowAnyOrigin()
+                    .WithMethods("GET", "HEAD", "OPTIONS")
+                    .AllowAnyHeader());
         });
         return builder;
     }
+
+    public static bool IsOidcDiscoveryPath(PathString path) =>
+        path.Equals("/.well-known/openid-configuration", StringComparison.OrdinalIgnoreCase) ||
+        path.Equals("/.well-known/jwks", StringComparison.OrdinalIgnoreCase);
 }

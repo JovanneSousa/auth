@@ -8,14 +8,38 @@ Este documento descreve como integrar aplicações frontend (**SPA / Blazor / Mo
 
 O Auth IdP opera sobre **OpenIddict** e publica automaticamente seus metadados e chaves públicas nos endpoints padrão:
 
-- **OIDC Discovery:** `GET {AUTH_URL}/.well-known/openid-configuration`
-- **JWKS (Chaves Públicas):** `GET {AUTH_URL}/.well-known/jwks.json`
+- **OIDC Discovery:** `GET {AUTH_URL}/.well-known/openid-configuration` *(CORS público `GET/HEAD/OPTIONS`)*
+- **JWKS (Chaves Públicas):** `GET {AUTH_URL}/.well-known/jwks` *(CORS público `GET/HEAD/OPTIONS`)*
 - **Authorization:** `GET/POST {AUTH_URL}/connect/authorize` (Authorization Code + PKCE `S256` obrigatório)
 - **Token:** `POST {AUTH_URL}/connect/token` (`authorization_code`, `refresh_token`, `client_credentials`)
-- **UserInfo:** `GET {AUTH_URL}/connect/userinfo`
+- **UserInfo:** `GET {AUTH_URL}/connect/userinfo` *(retorna `sub`, `name`, `preferred_username`, `email`, `email_verified`, `role[]` quando scope `roles` é concedido e `permission[]` isoladas pelo recurso)*
 - **Revocation:** `POST {AUTH_URL}/connect/revoke`
 - **Introspection:** `POST {AUTH_URL}/connect/introspect` (apenas clientes confidenciais autorizados)
 - **End Session (Logout SSO):** `GET/POST {AUTH_URL}/connect/endsession`
+
+> **Isolamento de Roles e Permissões:** Ao solicitar um scope de sistema (ex.: `grafana.api` → resource `GRAFANA`), o Identix autoriza o usuário se ele possuir **ao menos uma Role vinculada ao sistema `GRAFANA` ou ao menos uma claim `permission` com prefixo `GRAFANA:`**. Apenas as `role` e `permission` pertencentes aos recursos solicitados são emitidas nos tokens e no `/connect/userinfo`.
+
+---
+
+### 1.1.1 Exemplo de Integração — Grafana (Generic OAuth)
+
+1. No Identix (`/sistemas`), crie o sistema **`GRAFANA`** (gera automaticamente o scope `grafana.api`) e os perfis (`GRAFANA:ADMIN`, `GRAFANA:EDITOR`, `GRAFANA:VIEWER`). Vincule os usuários desejados.
+2. No Identix (`/oauth-clients`), crie o cliente **`grafana`** (`confidential`, `authorization_code` + `refresh_token`, PKCE obrigatório, `RedirectUri`: `https://<SEU_GRAFANA>/login/generic_oauth`, `Scopes`: `openid`, `profile`, `email`, `roles`, `offline_access`, `grafana.api`).
+3. No Grafana (**Generic OAuth**):
+   - **OpenID Connect Discovery URL:** `{AUTH_URL}/.well-known/openid-configuration`
+   - **URL do JWK Set:** `{AUTH_URL}/.well-known/jwks`
+   - **Scopes:** `openid profile email roles offline_access grafana.api`
+   - **Permitir inscrição:** Ativado *(provisiona automaticamente apenas usuários autorizados pelo Identix)*
+   - **Usar PKCE:** Ativado (obrigatório)
+   - **Validar token de ID:** Ativado
+   - **Permitir atribuição de administrador do Grafana:** Ativado *(se usar `GrafanaAdmin`)*
+   - **Caminho do atributo de nome:** `name`
+   - **Caminho do atributo de login:** `preferred_username || email`
+   - **Caminho do atributo de e-mail:** `email`
+   - **Caminho do atributo de função (JMESPath):**
+     ```jmespath
+     contains(role || `[]`, 'GRAFANA:ADMIN') && 'GrafanaAdmin' || contains(role || `[]`, 'GRAFANA:EDITOR') && 'Editor' || contains(role || `[]`, 'GRAFANA:VIEWER') && 'Viewer'
+     ```
 
 ---
 
