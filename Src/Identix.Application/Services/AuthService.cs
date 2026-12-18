@@ -1,4 +1,5 @@
 using Identix.Application.Queries.Interfaces;
+using Identix.Application.Services.Email;
 using Identix.Domain.Entities;
 using Identix.Domain.Extensions;
 using Identix.Domain.Models;
@@ -31,11 +32,12 @@ public class AuthService : BaseService, IAuthService
     private readonly IAuthRepository _authRepository;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IMessageBus _messageBus;
-    private readonly string _frontUrl;
     private readonly IAuthQueryService _authQuery;
     private readonly IJwtService _jwksService;
     private readonly AppTokenSettings _appTokenSettings;
+    private readonly EmailSettings _emailSettings;
     private readonly IConfiguration _configuration;
+    private readonly IEmailMessageFactory _emailMessageFactory;
     private readonly IAppLogger<AuthService> _logger;
 
     public AuthService(
@@ -44,21 +46,23 @@ public class AuthService : BaseService, IAuthService
         IOptions<RabbitSettings> rabbitSettings,
         SignInManager<ApplicationUser> signInManager,
         IMessageBus messageBus,
-        IOptions<FrontEndSettings> settings,
         IJwtService jwksService,
         IOptions<AppTokenSettings> appTokenSettings,
         IAuthQueryService authQuery,
         IConfiguration configuration,
+        IEmailMessageFactory emailMessageFactory,
+        IOptions<EmailSettings>? emailSettings = null,
         IAppLogger<AuthService>? logger = null) : base(notificador, logger)
     {
         _appTokenSettings = appTokenSettings.Value;
+        _emailSettings = emailSettings?.Value ?? new EmailSettings();
         _jwksService = jwksService;
         _authRepository = authRepository;
         _signInManager = signInManager;
         _messageBus = messageBus;
-        _frontUrl = settings.Value.AllowedApps.First();
         _authQuery = authQuery;
         _configuration = configuration;
+        _emailMessageFactory = emailMessageFactory;
         _logger = logger ?? NullAppLogger<AuthService>.Instance;
     }
 
@@ -230,13 +234,10 @@ public class AuthService : BaseService, IAuthService
         if (!confirmado) return true;
 
         var token = await _authRepository.GeraTokenReset(user);
+        var resetLink = MontarLinkResetSenha(data.Email, token);
 
-        var encodedEmail = Uri.EscapeDataString(data.Email);
-        var encodedToken = Uri.EscapeDataString(token);
-
-        var resetLink = $"{_frontUrl}/auth?email={encodedEmail}&token={encodedToken}";
-
-        await _messageBus.PublishAsync(GeraEmailEvent(data.Email, resetLink, user.Id));
+        var emailEvent = _emailMessageFactory.CreatePasswordResetEvent(data.Email, user.Nome, resetLink, user.Id);
+        await _messageBus.PublishAsync(emailEvent);
         _logger.LogInformation("Solicitação de redefinição de senha publicada. UserId: {UserId}", user.Id);
         return true;
     }
@@ -427,22 +428,6 @@ public class AuthService : BaseService, IAuthService
         return true;
     }
 
-    private EmailIntegrationEvent GeraEmailEvent(string email, string resetLink, string userId)
-        => new EmailIntegrationEvent
-        {
-            To = email,
-            Type = "RESET",
-            Subject = "Redefinição de senha",
-            Body = $"Clique no link a seguir para redefinir sua senha: {resetLink}",
-            EventId = Guid.NewGuid().ToString(),
-            Metadata = new Metadados
-            {
-                retry = 0,
-                UserId = userId,
-                UserName = email
-            }
-        };
-
     private async Task<bool> SalvaUserRoles(ApplicationUser user, ApplicationRole roleEntity)
     {
         var resultAddRole = await ExecuteAsync(async () =>
@@ -471,6 +456,26 @@ public class AuthService : BaseService, IAuthService
 
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
+    }
+
+    private string MontarLinkResetSenha(string email, string token)
+    {
+        var rawBaseUrl = string.IsNullOrWhiteSpace(_emailSettings.ResetPasswordBaseUrl)
+            ? ObterIssuerObrigatorio()
+            : _emailSettings.ResetPasswordBaseUrl.Trim();
+
+        if (!Uri.TryCreate(rawBaseUrl, UriKind.Absolute, out var parsedUri) ||
+            (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                $"URL base inválida para redefinição de senha: '{rawBaseUrl}'. Informe uma URI absoluta http/https em 'EmailSettings:ResetPasswordBaseUrl' ou 'JwtSettings:Issuer'.");
+        }
+
+        var normalizedBaseUrl = rawBaseUrl.TrimEnd('/');
+        var encodedEmail = Uri.EscapeDataString(email);
+        var encodedToken = Uri.EscapeDataString(token);
+
+        return $"{normalizedBaseUrl}/Account/ResetPassword?email={encodedEmail}&token={encodedToken}";
     }
 
     private string ObterIssuerObrigatorio()

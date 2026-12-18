@@ -18,4 +18,8 @@
     <ProjectReference Include="..\Identix.Infra\Identix.Infra.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\Email\**\*" />
+  </ItemGroup>
+
 </Project>
