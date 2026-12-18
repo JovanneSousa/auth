@@ -64,14 +64,20 @@ if (app.Environment.IsDevelopment())
                 $"Identix API {description.GroupName.ToUpperInvariant()}");
         }
     });
-    app.UseCors("Total");
 }
 else
 {
     app.UseHsts();
     app.UseHttpsRedirection();
-    app.UseCors("Production");
 }
+
+app.UseWhen(
+    ctx => CorsConfig.IsOidcDiscoveryPath(ctx.Request.Path),
+    branch => branch.UseCors(CorsConfig.OidcDiscoveryPolicy));
+
+app.UseWhen(
+    ctx => !CorsConfig.IsOidcDiscoveryPath(ctx.Request.Path),
+    branch => branch.UseCors(app.Environment.IsDevelopment() ? "Total" : "Production"));
 
 app.UseStaticFiles();
 

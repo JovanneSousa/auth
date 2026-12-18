@@ -137,6 +137,11 @@ public static class SecurityConfig
 
             if (path.StartsWith("/Account", StringComparison.OrdinalIgnoreCase))
             {
+                // /Account/Login participa da cadeia de redirect OIDC (POST /Account/Login -> 302 /connect/authorize -> 302 redirect_uri externo).
+                // Navegadores Chromium aplicam form-action 'self' em toda a cadeia de redirect, bloqueando o retorno ao cliente externo.
+                var isLoginPage = path.StartsWith("/Account/Login", StringComparison.OrdinalIgnoreCase);
+                var formActionDirective = isLoginPage ? string.Empty : "form-action 'self'; ";
+
                 headers["Content-Security-Policy"] =
                     "default-src 'self'; " +
                     "script-src 'self' 'unsafe-inline'; " +
@@ -145,7 +150,7 @@ public static class SecurityConfig
                     "img-src 'self' data:; " +
                     "object-src 'none'; " +
                     "base-uri 'self'; " +
-                    "form-action 'self'; " +
+                    formActionDirective +
                     "frame-ancestors 'none';";
             }
             else if (!path.StartsWith("/swagger", StringComparison.OrdinalIgnoreCase))
