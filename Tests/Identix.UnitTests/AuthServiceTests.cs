@@ -14,10 +14,6 @@ using Identix.Domain.ViewModel;
 using Identix.Infra.Identity;
 using Identix.Infra.Interfaces;
 using Identix.Infra.Notifications;
-using Bus;
-using FluentValidation.Results;
-using Messages;
-using Messages.Integration;
 using EmailEvent = Identix.Application.Events.EmailIntegrationEvent;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -37,7 +33,7 @@ public class AuthServiceTests
     private readonly Mock<IAuthRepository> _authRepositoryMock = new();
     private readonly Notificador _notificador = new();
     private readonly Mock<SignInManager<ApplicationUser>> _signInManagerMock;
-    private readonly Mock<IMessageBus> _messageBusMock = new();
+    private readonly Mock<IIntegrationMessageBus> _messageBusMock = new();
     private readonly Mock<IJwtService> _jwksServiceMock = new();
     private readonly Mock<IAuthQueryService> _authQueryMock = new();
     private readonly Mock<ICorrelationIdAccessor> _correlationIdAccessorMock = new();
@@ -92,7 +88,6 @@ public class AuthServiceTests
         _sut = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
-            Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
             _jwksServiceMock.Object,
@@ -295,7 +290,6 @@ public class AuthServiceTests
         var sutSemIssuer = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
-            Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
             _jwksServiceMock.Object,
@@ -465,7 +459,7 @@ public class AuthServiceTests
 
         Assert.False(string.IsNullOrWhiteSpace(userId));
         _messageBusMock.Verify(
-            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(It.IsAny<UsuarioRegistradoIntegrationEvent>()),
+            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -567,7 +561,7 @@ public class AuthServiceTests
         Assert.Null(userId);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Não foi possível concluir o cadastro"));
         _messageBusMock.Verify(
-            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(It.IsAny<UsuarioRegistradoIntegrationEvent>()),
+            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -591,10 +585,9 @@ public class AuthServiceTests
             .Setup(x => x.DeleteAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync(IdentityResult.Success);
 
-        var invalidValidation = new ValidationResult([new FluentValidation.Results.ValidationFailure("Email", "Erro no serviço consumidor")]);
         _messageBusMock
-            .Setup(x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, ResponseMessage>(It.IsAny<UsuarioRegistradoIntegrationEvent>()))
-            .ReturnsAsync(new ResponseMessage(invalidValidation));
+            .Setup(x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(IntegrationResponse.Failure("Erro no serviço consumidor"));
 
         var userId = await _sut.AdicionarUsuarioAsync(new RegisterUserViewModel
         {
@@ -666,7 +659,6 @@ public class AuthServiceTests
         var sut = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
-            Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
             _jwksServiceMock.Object,
@@ -697,7 +689,6 @@ public class AuthServiceTests
         var sut = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
-            Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
             _jwksServiceMock.Object,
@@ -728,7 +719,6 @@ public class AuthServiceTests
         var sut = new AuthService(
             _authRepositoryMock.Object,
             _notificador,
-            Options.Create(new RabbitSettings()),
             _signInManagerMock.Object,
             _messageBusMock.Object,
             _jwksServiceMock.Object,

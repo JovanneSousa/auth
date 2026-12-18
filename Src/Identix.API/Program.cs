@@ -39,7 +39,7 @@ builder.Services
 builder.AddOpenIddictConfig(configuredIssuer);
 builder.AddSecurityConfig();
 
-builder = await builder.AddMessageBus();
+builder.AddMessageBus();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.AddApiVersioningConfig();
