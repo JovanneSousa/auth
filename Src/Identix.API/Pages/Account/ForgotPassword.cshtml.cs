@@ -37,10 +37,16 @@ public sealed class ForgotPasswordModel(IAuthService authService) : PageModel
             return Page();
         }
 
-        await authService.GerarTokenResetarSenha(new ForgotPassViewModel
+        var sent = await authService.GerarTokenResetarSenha(new ForgotPassViewModel
         {
             Email = Email.Trim()
         });
+
+        if (!sent)
+        {
+            ErrorMessage = "O serviço de mensageria está offline no momento. Não foi possível enviar o e-mail de redefinição de senha.";
+            return Page();
+        }
 
         // Resposta uniforme (anti-enumeração de usuários)
         EmailSent = true;
