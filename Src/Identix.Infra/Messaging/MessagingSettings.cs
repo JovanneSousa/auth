@@ -4,6 +4,8 @@ public sealed class MessagingSettings
 {
     public const string SectionName = "Messaging";
 
+    public bool Enabled { get; set; } = true;
+    public int StartupConnectionTimeoutSeconds { get; set; } = 5;
     public RabbitMqSettings RabbitMq { get; set; } = new();
     public int RequestTimeoutSeconds { get; set; } = 30;
     public Dictionary<string, MessagingRouteSettings> Routes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -27,6 +29,9 @@ public sealed class MessagingSettings
 
     public void Validate(params string[] requiredRoutes)
     {
+        if (!Enabled)
+            return;
+
         if (string.IsNullOrWhiteSpace(RabbitMq?.Uri) ||
             !Uri.TryCreate(RabbitMq.Uri, UriKind.Absolute, out var parsedUri) ||
             (parsedUri.Scheme != "amqp" && parsedUri.Scheme != "amqps"))
