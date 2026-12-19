@@ -1,6 +1,7 @@
 using Identix.Application.Events;
 using Identix.Domain.Ports.Messaging;
 using Identix.Infra.Messaging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using Wolverine;
@@ -153,6 +154,60 @@ public class WolverineMessageBusAdapterTests
         var exception = Record.Exception(() => settings.Validate(nameof(EmailIntegrationEvent)));
 
         Assert.Null(exception);
+    }
+
+    [Fact]
+    public void MessagingSettings_Validate_QuandoDesabilitado_NaoDeveExigirUriOuRotas()
+    {
+        var settings = new MessagingSettings
+        {
+            Enabled = false,
+            RabbitMq = new RabbitMqSettings { Uri = "" }
+        };
+
+        var exception = Record.Exception(() => settings.Validate(nameof(EmailIntegrationEvent)));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public async Task OfflineIntegrationMessageBus_PublishAsync_DeveLancarMessagingUnavailableException()
+    {
+        var sut = new OfflineIntegrationMessageBus(
+            MessagingAvailabilityState.Offline("Broker indisponível"),
+            NullLogger<OfflineIntegrationMessageBus>.Instance);
+
+        await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
+            sut.PublishAsync(new UsuarioRegistradoIntegrationEvent()));
+    }
+
+    [Fact]
+    public async Task OfflineIntegrationMessageBus_RequestAsync_DeveLancarMessagingUnavailableException()
+    {
+        var sut = new OfflineIntegrationMessageBus(
+            MessagingAvailabilityState.Offline("Broker indisponível"),
+            NullLogger<OfflineIntegrationMessageBus>.Instance);
+
+        await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
+            sut.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(
+                new UsuarioRegistradoIntegrationEvent()));
+    }
+
+    [Fact]
+    public async Task WolverineMessageBusAdapter_QuandoOffline_DeveLancarMessagingUnavailableExceptionSemChamarWolverine()
+    {
+        var sut = new WolverineMessageBusAdapter(
+            _wolverineBusMock.Object,
+            _correlationIdAccessorMock.Object,
+            Options.Create(new MessagingSettings()),
+            MessagingAvailabilityState.Offline("RabbitMQ offline"));
+
+        await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
+            sut.PublishAsync(new UsuarioRegistradoIntegrationEvent()));
+
+        _wolverineBusMock.Verify(
+            x => x.PublishAsync(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<DeliveryOptions?>()),
+            Times.Never);
     }
 
     private WolverineMessageBusAdapter CreateSut(int timeoutSeconds = 30) =>

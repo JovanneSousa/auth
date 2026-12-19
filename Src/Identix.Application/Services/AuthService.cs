@@ -241,7 +241,20 @@ public class AuthService : BaseService, IAuthService
         var resetLink = MontarLinkResetSenha(data.Email, token);
 
         var emailEvent = _emailMessageFactory.CreatePasswordResetEvent(data.Email, user.Nome, resetLink, user.Id);
-        await _messageBus.PublishAsync(emailEvent);
+        try
+        {
+            await _messageBus.PublishAsync(emailEvent);
+        }
+        catch (MessagingUnavailableException ex)
+        {
+            _logger.LogWarning(
+                "Não foi possível publicar e-mail de redefinição de senha pois a mensageria está offline. UserId: {UserId}. Motivo: {Reason}",
+                user.Id,
+                ex.Message);
+            return RetornaErroProcessamento<bool>(
+                "O serviço de mensageria está offline no momento. Não é possível enviar o e-mail de redefinição de senha.");
+        }
+
         _logger.LogInformation("Solicitação de redefinição de senha publicada. UserId: {UserId}", user.Id);
         return true;
     }
@@ -397,6 +410,16 @@ public class AuthService : BaseService, IAuthService
             }
 
             return usuarioResult;
+        }
+        catch (MessagingUnavailableException ex)
+        {
+            _logger.LogWarning(
+                "Não foi possível enviar evento de registro de usuário pois a mensageria está offline. UserId: {UserId}, System: {System}. Motivo: {Reason}",
+                usuario.Id,
+                registerUser.System,
+                ex.Message);
+            _notificador.Handle("O serviço de mensageria está offline no momento. Não é possível enviar mensagens.");
+            return IntegrationResponse.Failure("Serviço de mensageria offline");
         }
         catch (Exception ex)
         {
