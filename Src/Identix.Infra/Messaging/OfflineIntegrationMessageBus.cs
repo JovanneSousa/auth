@@ -53,23 +53,6 @@ public sealed class OfflineIntegrationMessageBus : IIntegrationMessageBus
 
         throw new MessagingUnavailableException();
     }
-
-    public Task<TResponse> RequestAsync<TRequest, TResponse>(
-        TRequest request,
-        CancellationToken ct = default)
-        where TRequest : class
-        where TResponse : class
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-
-        _logger.LogWarning(
-            "Mensageria offline: não foi possível enviar requisição {RequestType}. Motivo: {Reason}",
-            typeof(TRequest).Name,
-            _availability.OfflineReason ?? MessagingUnavailableException.DefaultMessage);
-
-        throw new MessagingUnavailableException();
-    }
 }
 
 internal sealed class MessagingOfflineNoticeHostedService(

@@ -53,39 +53,6 @@ public sealed class WolverineMessageBusAdapter : IIntegrationMessageBus
         }
     }
 
-    public async Task<TResponse> RequestAsync<TRequest, TResponse>(
-        TRequest request,
-        CancellationToken ct = default)
-        where TRequest : class
-        where TResponse : class
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-
-        EnsureOnline(typeof(TRequest).Name);
-
-        var options = BuildDeliveryOptions();
-        var timeoutSeconds = _settings.RequestTimeoutSeconds > 0
-            ? _settings.RequestTimeoutSeconds
-            : 30;
-        var timeout = TimeSpan.FromSeconds(timeoutSeconds);
-
-        try
-        {
-            return await _wolverineBus
-                .InvokeAsync<TResponse>(request, options, ct, timeout)
-                .ConfigureAwait(false);
-        }
-        catch (BrokerUnreachableException ex)
-        {
-            _logger?.LogWarning(
-                ex,
-                "RabbitMQ indisponível ao enviar requisição {RequestType}.",
-                typeof(TRequest).Name);
-            throw new MessagingUnavailableException(innerException: ex);
-        }
-    }
-
     private void EnsureOnline(string messageType)
     {
         if (_availability is { IsOnline: false })

@@ -53,42 +53,6 @@ public class WolverineMessageBusAdapterTests
     }
 
     [Fact]
-    public async Task RequestAsync_DeveDelegarParaInvokeAsyncComTimeoutECorrelationId()
-    {
-        DeliveryOptions? capturedOptions = null;
-        TimeSpan? capturedTimeout = null;
-        var request = new UsuarioRegistradoIntegrationEvent
-        {
-            Id = "u1",
-            Nome = "User",
-            Email = "user@teste.com"
-        };
-        var expectedResponse = IntegrationResponse.Success();
-
-        _wolverineBusMock
-            .Setup(x => x.InvokeAsync<IntegrationResponse>(
-                request,
-                It.IsAny<DeliveryOptions>(),
-                It.IsAny<CancellationToken>(),
-                It.IsAny<TimeSpan?>()))
-            .Callback<object, DeliveryOptions, CancellationToken, TimeSpan?>((_, opts, _, timeout) =>
-            {
-                capturedOptions = opts;
-                capturedTimeout = timeout;
-            })
-            .ReturnsAsync(expectedResponse);
-
-        var sut = CreateSut(timeoutSeconds: 45);
-
-        var response = await sut.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(request);
-
-        Assert.Same(expectedResponse, response);
-        Assert.NotNull(capturedOptions);
-        Assert.Equal("corr-adapter-001", capturedOptions!.CorrelationId);
-        Assert.Equal(TimeSpan.FromSeconds(45), capturedTimeout);
-    }
-
-    [Fact]
     public async Task PublishAsync_ComCancellationTokenCancelado_DeveLancarOperationCanceledException()
     {
         using var cts = new CancellationTokenSource();
@@ -97,10 +61,10 @@ public class WolverineMessageBusAdapterTests
         var sut = CreateSut();
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            sut.PublishAsync(new UsuarioRegistradoIntegrationEvent(), cts.Token));
+            sut.PublishAsync(CreateSampleEmailEvent(), cts.Token));
 
         _wolverineBusMock.Verify(
-            x => x.PublishAsync(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<DeliveryOptions?>()),
+            x => x.PublishAsync(It.IsAny<EmailIntegrationEvent>(), It.IsAny<DeliveryOptions?>()),
             Times.Never);
     }
 
@@ -178,19 +142,7 @@ public class WolverineMessageBusAdapterTests
             NullLogger<OfflineIntegrationMessageBus>.Instance);
 
         await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
-            sut.PublishAsync(new UsuarioRegistradoIntegrationEvent()));
-    }
-
-    [Fact]
-    public async Task OfflineIntegrationMessageBus_RequestAsync_DeveLancarMessagingUnavailableException()
-    {
-        var sut = new OfflineIntegrationMessageBus(
-            MessagingAvailabilityState.Offline("Broker indisponível"),
-            NullLogger<OfflineIntegrationMessageBus>.Instance);
-
-        await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
-            sut.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(
-                new UsuarioRegistradoIntegrationEvent()));
+            sut.PublishAsync(CreateSampleEmailEvent()));
     }
 
     [Fact]
@@ -203,12 +155,24 @@ public class WolverineMessageBusAdapterTests
             MessagingAvailabilityState.Offline("RabbitMQ offline"));
 
         await Assert.ThrowsAsync<MessagingUnavailableException>(() =>
-            sut.PublishAsync(new UsuarioRegistradoIntegrationEvent()));
+            sut.PublishAsync(CreateSampleEmailEvent()));
 
         _wolverineBusMock.Verify(
-            x => x.PublishAsync(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<DeliveryOptions?>()),
+            x => x.PublishAsync(It.IsAny<EmailIntegrationEvent>(), It.IsAny<DeliveryOptions?>()),
             Times.Never);
     }
+
+    private static EmailIntegrationEvent CreateSampleEmailEvent() => new()
+    {
+        EventId = "evt-sample",
+        SchemaVersion = "1.0",
+        SourceService = "identix-api",
+        To = "user@teste.com",
+        Subject = "Assunto",
+        HtmlBody = "<p>Oi</p>",
+        TextBody = "Oi",
+        FromName = "Identix"
+    };
 
     private WolverineMessageBusAdapter CreateSut(int timeoutSeconds = 30) =>
         new(
