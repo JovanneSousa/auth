@@ -1,13 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using Identix.API.Configuration;
+using Identix.API.Services;
 using Identix.Domain.ViewModel;
-using Identix.Infra.Data;
 using Identix.Infra.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 
 namespace Identix.API.Pages.Account;
 
@@ -16,10 +15,8 @@ namespace Identix.API.Pages.Account;
 public sealed class RegisterModel(
     IAuthService authService,
     INotificador notificador,
-    ApplicationDbContext dbContext) : PageModel
+    OidcReturnUrlContextResolver returnUrlContextResolver) : PageModel
 {
-    public sealed record PublicProfileOption(string Value, string Label);
-
     [BindProperty]
     [Required(ErrorMessage = "O nome é obrigatório.")]
     [StringLength(50, MinimumLength = 2, ErrorMessage = "O nome deve ter entre 2 e 50 caracteres.")]
@@ -60,7 +57,7 @@ public sealed class RegisterModel(
 
         if (AvailableProfiles.Count == 0)
         {
-            ErrorMessage = "O auto-cadastro não está habilitado no momento.";
+            ErrorMessage = "O auto-cadastro não está habilitado para esta aplicação.";
             return Page();
         }
 
@@ -77,7 +74,16 @@ public sealed class RegisterModel(
             ? AvailableProfiles[0].Value
             : SelectedSystemProfile;
 
-        var parts = selected.Split('|', 2);
+        var matchedProfile = AvailableProfiles.FirstOrDefault(
+            p => string.Equals(p.Value, selected, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedProfile is null)
+        {
+            ErrorMessage = "Perfil selecionado não é permitido para auto-cadastro.";
+            return Page();
+        }
+
+        var parts = matchedProfile.Value.Split('|', 2);
         if (parts.Length != 2)
         {
             ErrorMessage = "Perfil selecionado inválido.";
@@ -111,20 +117,9 @@ public sealed class RegisterModel(
 
     private async Task LoadAvailableProfilesAsync()
     {
-        var roles = await dbContext.Roles
-            .AsNoTracking()
-            .Include(r => r.System)
-            .Where(r => r.AllowSelfRegistration && r.Name != null && r.System != null)
-            .OrderBy(r => r.System.Name)
-            .ThenBy(r => r.Name)
-            .ToListAsync();
-
-        AvailableProfiles = roles
-            .Where(r => !r.System.Name.Trim().Equals("AUTH", StringComparison.OrdinalIgnoreCase))
-            .Select(r => new PublicProfileOption(
-                $"{r.System.Name}|{r.Name}",
-                $"{r.System.Name} — {r.Name}"))
-            .ToList();
+        AvailableProfiles = await returnUrlContextResolver.GetAllowedSelfRegistrationProfilesAsync(
+            ReturnUrl,
+            HttpContext.RequestAborted);
 
         if (string.IsNullOrWhiteSpace(SelectedSystemProfile) && AvailableProfiles.Count > 0)
             SelectedSystemProfile = AvailableProfiles[0].Value;

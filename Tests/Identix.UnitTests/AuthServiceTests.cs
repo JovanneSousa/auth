@@ -458,9 +458,6 @@ public class AuthServiceTests
         }, isAdminRegistration: true);
 
         Assert.False(string.IsNullOrWhiteSpace(userId));
-        _messageBusMock.Verify(
-            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Fact]
@@ -560,34 +557,25 @@ public class AuthServiceTests
 
         Assert.Null(userId);
         Assert.Contains(_notificador.ObterNotificacoes(), n => n.Mensagem.Contains("Não foi possível concluir o cadastro"));
-        _messageBusMock.Verify(
-            x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Fact]
-    public async Task AdicionarUsuarioAsync_FalhaRabbitMqEmNovoUsuario_DeveExecutarRollback()
+    public async Task AdicionarUsuarioAsync_NovoUsuarioEmSistemaExterno_DeveCriarEVincularRoleSemDependerDeMensageria()
     {
         var role = new ApplicationRole { Id = "role-fin-user", Name = "Basico", SystemId = "sys-fin", AllowSelfRegistration = true };
-        var createdUser = new ApplicationUser { Id = "u-new", Email = "fin@teste.com", UserName = "fin@teste.com", Nome = "Fin" };
 
         _authRepositoryMock
             .Setup(x => x.ObterRolePorSistemaENomeAsync("FIN", "Basico"))
             .ReturnsAsync(role);
         _authRepositoryMock
-            .SetupSequence(x => x.ObterUsuarioPorEmailAsync("fin@teste.com"))
-            .ReturnsAsync((ApplicationUser?)null)
-            .ReturnsAsync(createdUser);
+            .Setup(x => x.ObterUsuarioPorEmailAsync("fin@teste.com"))
+            .ReturnsAsync((ApplicationUser?)null);
         _authRepositoryMock
             .Setup(x => x.AdicionarUsuarioAsync(It.IsAny<ApplicationUser>(), "Senha123!"))
             .ReturnsAsync(IdentityResult.Success);
         _authRepositoryMock
-            .Setup(x => x.DeleteAsync(It.IsAny<ApplicationUser>()))
-            .ReturnsAsync(IdentityResult.Success);
-
-        _messageBusMock
-            .Setup(x => x.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(It.IsAny<UsuarioRegistradoIntegrationEvent>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(IntegrationResponse.Failure("Erro no serviço consumidor"));
+            .Setup(x => x.SalvaUserRolePorIdAsync(It.IsAny<string>(), role.Id))
+            .ReturnsAsync(true);
 
         var userId = await _sut.AdicionarUsuarioAsync(new RegisterUserViewModel
         {
@@ -599,8 +587,10 @@ public class AuthServiceTests
             Profile = "Basico"
         });
 
-        Assert.Null(userId);
-        _authRepositoryMock.Verify(x => x.DeleteAsync(It.IsAny<ApplicationUser>()), Times.Once);
+        Assert.False(string.IsNullOrWhiteSpace(userId));
+        Assert.False(_notificador.TemNotificacao());
+        _authRepositoryMock.Verify(x => x.DeleteAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        _messageBusMock.Verify(x => x.PublishAsync(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── Recuperação e Redefinição de Senha ───────────────────────────────────

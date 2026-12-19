@@ -3,6 +3,7 @@ using Identix.Domain.Entities;
 using Identix.Domain.Extensions;
 using Identix.Infra.Data;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using OpenIddict.Validation.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -16,17 +17,26 @@ public static class OpenIddictConfig
         string configuredIssuer)
     {
         var isDevelopment = builder.Environment.IsDevelopment();
+        var tokenSettings = builder.Configuration
+            .GetSection("AppTokenSettings")
+            .Get<AppTokenSettings>() ?? new AppTokenSettings();
 
         builder.Services.ConfigureApplicationCookie(options =>
         {
             options.LoginPath = "/Account/Login";
             options.LogoutPath = "/connect/endsession";
+            options.ExpireTimeSpan = TimeSpan.FromDays(Math.Max(1, tokenSettings.RefreshTokenExpiration));
+            options.SlidingExpiration = true;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.Cookie.SecurePolicy = isDevelopment
                 ? CookieSecurePolicy.SameAsRequest
                 : CookieSecurePolicy.Always;
         });
+
+        builder.Services.AddDataProtection()
+            .SetApplicationName("Identix")
+            .PersistKeysToDbContext<ApplicationDbContext>();
 
         builder.Services.AddOpenIddict()
             .AddCore(options =>
@@ -50,10 +60,6 @@ public static class OpenIddictConfig
 
                 options.AllowRefreshTokenFlow();
                 options.AllowClientCredentialsFlow();
-
-                var tokenSettings = builder.Configuration
-                    .GetSection("AppTokenSettings")
-                    .Get<AppTokenSettings>() ?? new AppTokenSettings();
 
                 options.SetAccessTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.AccessTokenExpirationMinutes)))
                        .SetIdentityTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.IdentityTokenExpirationMinutes)))
