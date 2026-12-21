@@ -137,6 +137,8 @@ public class SecurityRegressionTests
         var csp = response.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("frame-ancestors 'none'", csp);
         Assert.Contains("object-src 'none'", csp);
+        Assert.Contains("script-src 'self';", csp);
+        Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", csp);
         Assert.DoesNotContain("form-action", csp);
     }
 

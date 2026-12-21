@@ -1,0 +1,24 @@
+@page "/Account/Logout"
+@model Identix.API.Pages.Account.LogoutModel
+@{
+    Layout = "_AccountLayout";
+    ViewData["Title"] = "Encerrar sessão";
+}
+
+<div class="auth-header">
+    <h1 class="auth-title">Encerrar sessão</h1>
+    <p class="auth-subtitle">Confirme se deseja desconectar sua conta da Identix.</p>
+</div>
+
+<form method="post" class="auth-form" data-loading-form>
+    @Html.AntiForgeryToken()
+
+    <button type="submit" class="auth-btn" data-loading-text="Encerrando...">
+        <span class="auth-spinner" aria-hidden="true"></span>
+        <span data-btn-label>Confirmar e sair</span>
+    </button>
+</form>
+
+<div class="auth-footer">
+    <a class="auth-link" href="/">Voltar para o início</a>
+</div>
