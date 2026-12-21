@@ -11,6 +11,8 @@
 
         <MudTextField @bind-Value="Model.Name"
                       Label="Nome" Variant="Variant.Outlined" Required="true"
+                      Disabled="@(IsEditing && IsAuthSystem)"
+                      HelperText="@(IsEditing && !IsAuthSystem ? "Renomear sincroniza automaticamente o Scope OAuth2, Clients e prefixo das Claims." : null)"
                       RequiredError="O nome é obrigatório" />
 
         <MudTextField @bind-Value="Model.Url"
@@ -39,6 +41,9 @@
 
     [Parameter]
     public bool IsEditing { get; set; } = false;
+
+    private bool IsAuthSystem =>
+        string.Equals(Model?.Name?.Trim(), "AUTH", StringComparison.OrdinalIgnoreCase);
 
 
     private async Task Submit()
@@ -95,9 +100,7 @@
 
     private void FechaDialogError(string[] error)
     {
-        foreach (var erro in error)
+        foreach (var erro in error ?? ["Erro inesperado ao salvar sistema."])
             Snackbar.Add(erro, Severity.Error);
-
-        MudDialog.Close(DialogResult.Cancel);
     }
 }
