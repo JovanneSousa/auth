@@ -140,7 +140,7 @@ public class SystemServiceTests
     [Fact]
     public async Task RemoveSistemaAsync_SistemaComRolesAssociadas_DeveBloquearExclusao()
     {
-        var existing = new SystemEntity { Id = "sys-1", Name = "Auth", Url = "https://auth.local" };
+        var existing = new SystemEntity { Id = "sys-1", Name = "FIN", Url = "https://fin.local" };
         _systemRepositoryMock.Setup(x => x.ObterSistemaPorId("sys-1")).ReturnsAsync(existing);
         _authRepositoryMock
             .Setup(x => x.ObterRolesPorSistemIdAsync("sys-1"))
@@ -156,7 +156,7 @@ public class SystemServiceTests
     [Fact]
     public async Task RemoveSistemaAsync_SistemaSemRoles_DeveRemoverERetornarTrue()
     {
-        var existing = new SystemEntity { Id = "sys-1", Name = "Auth", Url = "https://auth.local" };
+        var existing = new SystemEntity { Id = "sys-1", Name = "FIN", Url = "https://fin.local" };
         _systemRepositoryMock.Setup(x => x.ObterSistemaPorId("sys-1")).ReturnsAsync(existing);
         _authRepositoryMock.Setup(x => x.ObterRolesPorSistemIdAsync("sys-1")).ReturnsAsync([]);
         _systemRepositoryMock.Setup(x => x.RemoverAsync(existing)).ReturnsAsync(true);

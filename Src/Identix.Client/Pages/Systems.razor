@@ -80,6 +80,7 @@
                                 <MudTooltip Text="Excluir sistema">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete"
                                                Size="Size.Small" Color="Color.Error"
+                                               Disabled="@(string.Equals(sistema.Name?.Trim(), "AUTH", StringComparison.OrdinalIgnoreCase))"
                                                aria-label="@($"Excluir sistema {sistema.Name}")"
                                                OnClick="() => RemoverSistema(sistema)" />
                                 </MudTooltip>
@@ -98,9 +99,23 @@
                                         <MudCard Outlined="true" Elevation="0">
                                             <MudCardHeader Style="padding:10px 14px; background:var(--mud-palette-background-grey)">
                                                 <CardHeaderContent>
-                                                    <MudText Typo="Typo.subtitle2">@role.Name</MudText>
+                                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                                        <MudText Typo="Typo.subtitle2">@role.Name</MudText>
+                                                        @if (role.AllowSelfRegistration)
+                                                        {
+                                                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">
+                                                                Auto-registro
+                                                            </MudChip>
+                                                        }
+                                                    </MudStack>
                                                 </CardHeaderContent>
                                                 <CardHeaderActions>
+                                                    <MudTooltip Text="Editar role">
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                                                       Size="Size.Small"
+                                                                       aria-label="Editar role"
+                                                                       OnClick="() => OpenRoleDialog(sistema, role)" />
+                                                    </MudTooltip>
                                                     <MudTooltip Text="Excluir role"><MudIconButton Icon="@Icons.Material.Filled.Delete"
                                                                    Size="Size.Small" Color="Color.Error"
                                                                    aria-label="Excluir role" OnClick="() => RemoverRole(sistema, role)" /></MudTooltip>
@@ -137,15 +152,16 @@
                                                 {
                                                     <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="1">
                                                         <MudTextField @bind-Value="_novaClaimTexto"
-                                                                      Placeholder="ex: AUTH:LER" HelperText="Padrão SISTEMA:ACAO"
+                                                                      Placeholder="@($"ex: {sistema.Name?.Trim().ToUpperInvariant()}:LER")"
+                                                                      HelperText="@($"Padrão obrigatório: {sistema.Name?.Trim().ToUpperInvariant()}:ACAO")"
                                                                       Variant="Variant.Outlined"
                                                                       Margin="Margin.Dense"
-                                                                      Class="auth-mono" Style="min-width:200px"
+                                                                      Class="auth-mono" Style="min-width:220px"
                                                                       @onkeydown="(e) => OnClaimKeyDown(e, role.Id)"
                                                                       Immediate="true" />
                                                         <MudIconButton Icon="@Icons.Material.Filled.Check"
                                                                        Size="Size.Small" Color="Color.Success"
-                                                                       aria-label="Confirmar claim" OnClick="() => ConfirmarClaim(role.Id)" />
+                                                                       aria-label="Confirmar claim" OnClick="() => ConfirmarClaimAsync(role.Id)" />
                                                         <MudIconButton Icon="@Icons.Material.Filled.Close"
                                                                        Size="Size.Small"
                                                                        aria-label="Cancelar" OnClick="CancelarClaim" />
@@ -156,7 +172,7 @@
                                                     <MudButton Size="Size.Small"
                                                                Variant="Variant.Text"
                                                                StartIcon="@Icons.Material.Filled.Add"
-                                                               OnClick="() => AbrirInputClaim(role.Id)">
+                                                               OnClick="() => AbrirInputClaim(role.Id, sistema.Name)">
                                                         Adicionar claim
                                                     </MudButton>
                                                 }
@@ -199,8 +215,14 @@
                                                     <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
                                                         @foreach (var perm in usuario.Systems.SelectMany(s => s.Permissoes))
                                                         {
-                                                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
-                                                                @perm.Name
+                                                            var rolePerm = perm;
+                                                            <MudChip T="string"
+                                                                     Size="Size.Small"
+                                                                     Color="Color.Primary"
+                                                                     Variant="Variant.Outlined"
+                                                                     OnClose="() => DesvincularUsuarioRoleAsync(sistema, usuario, rolePerm)"
+                                                                     CloseIcon="@Icons.Material.Filled.Close">
+                                                                @rolePerm.Name
                                                             </MudChip>
                                                         }
                                                     </MudStack>
@@ -328,10 +350,12 @@
         _usuariosPorSistema[sistemaId] = res.Success && res.Data is not null ? res.Data : new();
     }
     #region claims
-    private void AbrirInputClaim(string roleId)
+    private void AbrirInputClaim(string roleId, string? sistemaName = null)
     {
         _roleComInputAberto = roleId;
-        _novaClaimTexto = "";
+        _novaClaimTexto = string.IsNullOrWhiteSpace(sistemaName)
+            ? string.Empty
+            : $"{sistemaName.Trim().ToUpperInvariant()}:";
     }
 
     private void CancelarClaim()
@@ -340,9 +364,9 @@
         _novaClaimTexto = "";
     }
 
-    private async void ConfirmarClaim(string roleId)
+    private async Task ConfirmarClaimAsync(string roleId)
     {
-        var claim = new ApplicationClaimViewModel(roleId, _novaClaimTexto.Trim().ToUpper());
+        var claim = new ApplicationClaimViewModel(roleId, _novaClaimTexto.Trim().ToUpperInvariant());
         if (string.IsNullOrWhiteSpace(claim.ClaimValue)) { CancelarClaim(); return; }
 
         var sucesso = await SalvaNovaClaim(claim);
@@ -353,7 +377,10 @@
         if (!_claimsPorRole[roleId].Contains(claim) && sucesso)
             _claimsPorRole[roleId].Add(claim);
 
-        CancelarClaim();
+        if (sucesso)
+            CancelarClaim();
+
+        StateHasChanged();
     }
 
     private async Task<bool> SalvaNovaClaim(ApplicationClaimViewModel claim)
@@ -370,12 +397,11 @@
 
     private async Task OnClaimKeyDown(KeyboardEventArgs e, string roleId)
     {
-        if (e.Key == "Enter") ConfirmarClaim(roleId);
+        if (e.Key == "Enter") await ConfirmarClaimAsync(roleId);
         if (e.Key == "Escape") CancelarClaim();
-        await Task.CompletedTask;
     }
 
-    private async void RemoverClaim(string roleId, ApplicationClaimViewModel claim)
+    private async Task RemoverClaim(string roleId, ApplicationClaimViewModel claim)
     {
         bool? confirm = await DialogService.ShowMessageBoxAsync(
                 title: "Confirmar exclusão",
@@ -404,16 +430,38 @@
 
     private async Task OpenRoleDialog(SystemViewModel sistema, ApplicationRoleViewModel? role)
     {
+        var isEditing = role is not null;
         var parameters = new DialogParameters
         {
-            ["Sistema"] = sistema
+            ["Sistema"] = sistema,
+            ["IsEditing"] = isEditing
         };
-        var dialog = await DialogService.ShowAsync<CreateRoleDialog>("Nova role", parameters);
+
+        if (isEditing && role is not null)
+        {
+            parameters["Model"] = new ApplicationRoleViewModel
+            {
+                Id = role.Id,
+                Name = role.Name,
+                SystemId = role.SystemId,
+                AllowSelfRegistration = role.AllowSelfRegistration,
+                Claims = role.Claims
+            };
+        }
+
+        var dialog = await DialogService.ShowAsync<CreateRoleDialog>(
+            isEditing ? $"Editar role {role!.Name}" : "Nova role",
+            parameters);
 
         var result = await dialog.Result;
         if (!result.Canceled && result.Data is ApplicationRoleViewModel r)
         {
-            if (!sistema.Permissoes.Any(x => x.Id == r.Id))
+            if (isEditing && role is not null)
+            {
+                role.Name = r.Name;
+                role.AllowSelfRegistration = r.AllowSelfRegistration;
+            }
+            else if (!sistema.Permissoes.Any(x => x.Id == r.Id))
             {
                 sistema.Permissoes.Add(r);
                 _claimsPorRole[r.Id] = new();
@@ -516,10 +564,44 @@
         var result = await dialog.Result;
         if (!result.Canceled && result.Data is SystemViewModel s)
         {
+            var renamed = !string.Equals(sistema.Name, s.Name, StringComparison.OrdinalIgnoreCase);
             sistema.Name = s.Name;
             sistema.Url = s.Url;
-            StateHasChanged();
+
+            // Recarrega sistemas/claims caso tenha havido migração de prefixo das claims
+            if (renamed)
+                await OnInitializedAsync();
+            else
+                StateHasChanged();
         }
+    }
+
+    private async Task DesvincularUsuarioRoleAsync(
+        SystemViewModel sistema,
+        AuthUserViewModel usuario,
+        ApplicationRoleViewModel role)
+    {
+        bool? confirm = await DialogService.ShowMessageBoxAsync(
+            title: "Desvincular perfil",
+            markupMessage: (MarkupString)$"Deseja remover o perfil <b>{System.Net.WebUtility.HtmlEncode(role.Name)}</b> do usuário <b>{System.Net.WebUtility.HtmlEncode(usuario.Nome)}</b> no sistema <b>{System.Net.WebUtility.HtmlEncode(sistema.Name)}</b>?",
+            yesText: "Remover",
+            noText: "Cancelar");
+
+        if (confirm != true)
+            return;
+
+        var response = await _apiService.DeleteAsync(
+            $"api/sistema/{sistema.Id}/usuarios/{usuario.Id}/roles/{role.Id}");
+
+        if (!response.Success)
+        {
+            MostrarErros(response.Errors);
+            return;
+        }
+
+        Snackbar.Add("Perfil desvinculado do usuário com sucesso!", Severity.Success);
+        await CarregarUsuariosDoSistemaAsync(sistema.Id);
+        StateHasChanged();
     }
 
     private async Task AbrirVinculoUsuarioAsync(string sistemaId)

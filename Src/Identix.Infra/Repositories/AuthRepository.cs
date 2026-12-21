@@ -66,6 +66,8 @@ namespace Identix.Infra.Repositories
             });
         public async Task<IEnumerable<ApplicationUser>> ObterTodosAuthUserAsync() =>
             await ExecuteAsync(async () => await _userManager.Users.AsNoTracking().ToListAsync());
+        public async Task<IdentityResult> AtualizarUsuarioAsync(ApplicationUser usuario) =>
+            await ExecuteAsync(async () => await _userManager.UpdateAsync(usuario));
 
         // Claims
         public async Task<IdentityResult> SalvaRoleClaim(ApplicationRole role, Claim claim) =>
@@ -128,6 +130,8 @@ namespace Identix.Infra.Repositories
             await ExecuteAsync(async () => await _userManager.AddToRoleAsync(user, role));
         public async Task<IdentityResult> RemoverRoleAsync(ApplicationRole role)
             => await ExecuteAsync(async () => await _roleManager.DeleteAsync(role));
+        public async Task<IdentityResult> AtualizarRoleAsync(ApplicationRole role)
+            => await ExecuteAsync(async () => await _roleManager.UpdateAsync(role));
 
         public async Task<ApplicationRole?> ObterRolePorSistemaENomeAsync(string system, string roleName) =>
             await ExecuteAsync(async () =>
@@ -171,6 +175,52 @@ namespace Identix.Infra.Repositories
                 });
                 await _context.SaveChangesAsync();
                 return true;
+            });
+
+        public async Task<bool> RemoverUserRolePorIdAsync(string userId, string roleId) =>
+            await ExecuteAsync(async () =>
+            {
+                var removed = await _context.UserRoles
+                    .Where(ur => ur.UserId == userId && ur.RoleId == roleId)
+                    .ExecuteDeleteAsync();
+                return removed > 0;
+            });
+
+        public async Task<int> RenomearPrefixoClaimsPorSistemaAsync(string systemId, string oldPrefix, string newPrefix) =>
+            await ExecuteAsync(async () =>
+            {
+                var roleIds = await _context.Roles
+                    .AsNoTracking()
+                    .Where(r => r.SystemId == systemId)
+                    .Select(r => r.Id)
+                    .ToListAsync();
+
+                if (roleIds.Count == 0)
+                    return 0;
+
+                var oldPrefixWithColon = $"{oldPrefix.Trim().TrimEnd(':').ToUpperInvariant()}:";
+                var newPrefixWithColon = $"{newPrefix.Trim().TrimEnd(':').ToUpperInvariant()}:";
+
+                var claims = await _context.RoleClaims
+                    .Where(rc => roleIds.Contains(rc.RoleId) &&
+                                 rc.ClaimType == "permission" &&
+                                 rc.ClaimValue != null)
+                    .ToListAsync();
+
+                var updated = 0;
+                foreach (var claim in claims)
+                {
+                    if (claim.ClaimValue!.StartsWith(oldPrefixWithColon, StringComparison.OrdinalIgnoreCase))
+                    {
+                        claim.ClaimValue = newPrefixWithColon + claim.ClaimValue[oldPrefixWithColon.Length..];
+                        updated++;
+                    }
+                }
+
+                if (updated > 0)
+                    await _context.SaveChangesAsync();
+
+                return updated;
             });
 
         public async Task<bool> SistemaExisteAsync(string system) =>

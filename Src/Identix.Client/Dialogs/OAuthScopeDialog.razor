@@ -1,0 +1,112 @@
+@using MudBlazor
+
+@inject IApiService ApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudTextField @bind-Value="_name"
+                          Label="Nome do Scope"
+                          Variant="Variant.Outlined"
+                          Disabled="@IsEdit"
+                          Required="true"
+                          HelperText="Ex.: fin.api, smart.api (em minúsculas)" />
+
+            <MudTextField @bind-Value="_displayName"
+                          Label="Nome de exibição"
+                          Variant="Variant.Outlined"
+                          HelperText="Ex.: Acesso à API do sistema FIN" />
+
+            <MudTextField @bind-Value="_resourcesText"
+                          Label="Resources / Audiences (um por linha ou separados por vírgula)"
+                          Lines="3"
+                          Variant="Variant.Outlined"
+                          Required="true"
+                          HelperText="@($"Ex.: FIN (corresponde ao Auth:Audience e ao prefixo das claims). Sistemas: {string.Join(", ", SuggestedResources)}")" />
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" OnClick="Cancelar" Disabled="@_saving">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SalvarAsync" Disabled="@_saving">
+            @(_saving ? "Salvando..." : "Salvar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    IMudDialogInstance MudDialog { get; set; }
+
+    [Parameter] public bool IsEdit { get; set; }
+    [Parameter] public OAuthScopeViewModel ExistingScope { get; set; }
+    [Parameter] public List<string> SuggestedResources { get; set; } = [];
+
+    private string _name = string.Empty;
+    private string _displayName = string.Empty;
+    private string _resourcesText = string.Empty;
+    private bool _saving;
+
+    protected override void OnParametersSet()
+    {
+        if (IsEdit && ExistingScope is not null)
+        {
+            _name = ExistingScope.Name;
+            _displayName = ExistingScope.DisplayName;
+            _resourcesText = string.Join(Environment.NewLine, ExistingScope.Resources);
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            Snackbar.Add("Informe o nome do scope.", Severity.Warning);
+            return;
+        }
+
+        var resources = (_resourcesText ?? string.Empty)
+            .Split([',', '\r', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(r => r.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (resources.Count == 0)
+        {
+            Snackbar.Add("Informe ao menos um Resource (ex.: FIN).", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var payload = new OAuthScopeViewModel
+            {
+                Name = _name.Trim().ToLowerInvariant(),
+                DisplayName = string.IsNullOrWhiteSpace(_displayName) ? _name.Trim() : _displayName.Trim(),
+                Resources = resources
+            };
+
+            var resp = IsEdit
+                ? await ApiService.PutAsync<OAuthScopeViewModel, bool>($"api/v2/oauth/scopes/{Uri.EscapeDataString(payload.Name)}", payload)
+                : await ApiService.PostAsync<OAuthScopeViewModel, bool>("api/v2/oauth/scopes", payload);
+
+            if (resp.Success)
+            {
+                Snackbar.Add(IsEdit ? "Scope atualizado com sucesso!" : "Scope criado com sucesso!", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+                return;
+            }
+
+            foreach (var err in resp.Errors ?? ["Falha ao salvar scope."])
+                Snackbar.Add(err, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancelar() => MudDialog.Cancel();
+}

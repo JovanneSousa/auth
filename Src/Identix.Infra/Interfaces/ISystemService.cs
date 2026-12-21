@@ -34,6 +34,11 @@ namespace Identix.Infra.Interfaces
         Task<bool> VincularUsuarioRoleAsync(string sistemaId, string userId, string roleId);
 
         /// <summary>
+        /// Remove o vínculo de um usuário com um perfil (Role) de um sistema.
+        /// </summary>
+        Task<bool> DesvincularUsuarioRoleAsync(string sistemaId, string userId, string roleId);
+
+        /// <summary>
         /// Retorna todos os sistemas com suas respectivas permissões.
         /// </summary>
         Task<List<SystemViewModel>> ObterTodosSistemasAsync();
@@ -44,6 +49,11 @@ namespace Identix.Infra.Interfaces
         /// Adiciona um perfil de acesso a um sistema.
         /// </summary>
         Task<bool> AdicionaRole(ApplicationRoleViewModel roleVm);
+
+        /// <summary>
+        /// Atualiza um perfil de acesso existente (Nome e AllowSelfRegistration).
+        /// </summary>
+        Task<bool> AtualizarRoleAsync(string roleId, ApplicationRoleViewModel roleVm);
 
         /// <summary>
         /// Remove um perfil de acesso.

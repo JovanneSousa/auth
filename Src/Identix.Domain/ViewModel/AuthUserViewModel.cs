@@ -7,4 +7,9 @@ namespace Identix.Domain.ViewModel
         public required string Email { get; set; }
         public required List<SystemViewModel> Systems { get; set; }
     }
+
+    public class UpdateUserViewModel
+    {
+        public string Nome { get; set; } = string.Empty;
+    }
 }

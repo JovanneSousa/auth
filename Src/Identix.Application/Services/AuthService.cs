@@ -210,6 +210,28 @@ public class AuthService : BaseService, IAuthService
     }
 
 
+    public async Task<bool> AtualizarUsuarioAsync(string id, UpdateUserViewModel model)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return RetornaErroProcessamento<bool>("Identificador do usuário é obrigatório.");
+
+        var normalizedName = model?.Nome?.Trim() ?? string.Empty;
+        if (normalizedName.Length < 2 || normalizedName.Length > 50)
+            return RetornaErroProcessamento<bool>("O nome deve ter entre 2 e 50 caracteres.");
+
+        var user = await ExecuteAsync(async () => await _authRepository.ObterUsuarioPorIdAsync(id));
+        if (user is null)
+            return RetornaErroProcessamento<bool>("Usuário não encontrado.");
+
+        user.Nome = normalizedName;
+        var result = await ExecuteAsync(async () => await _authRepository.AtualizarUsuarioAsync(user));
+        if (result is null || !result.Succeeded)
+            return RetornaErroProcessamento<bool>("Não foi possível atualizar o usuário.");
+
+        _logger.LogInformation("Usuário atualizado com sucesso. UserId: {UserId}", user.Id);
+        return true;
+    }
+
     public async Task<bool> GerarTokenResetarSenha(ForgotPassViewModel data)
     {
         var user = await _authRepository.ObterUsuarioPorEmailAsync(data.Email);

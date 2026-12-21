@@ -60,10 +60,43 @@
                               Lines="2"
                               Variant="Variant.Outlined" />
 
-                <MudTextField @bind-Value="_scopesText"
-                              Label="Scopes permitidos (separados por vírgula)"
-                              Variant="Variant.Outlined"
-                              HelperText="@($"Disponíveis: {string.Join(", ", AllSuggestedScopes)}")" />
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">Scopes OIDC Padrão</MudText>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                        @foreach (var stdScope in StandardScopes)
+                        {
+                            var s = stdScope;
+                            <MudCheckBox T="bool"
+                                         Value="@_selectedScopes.Contains(s)"
+                                         ValueChanged="@(v => ToggleScope(s, v))"
+                                         Label="@s"
+                                         Dense="true" />
+                        }
+                    </MudStack>
+                </MudStack>
+
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">Scopes de API (Cadastrados)</MudText>
+                    @if (AvailableScopes.Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Nenhum scope de API cadastrado. Crie ou sincronize scopes na aba "Scopes & Resources".
+                        </MudText>
+                    }
+                    else
+                    {
+                        @foreach (var apiScope in AvailableScopes)
+                        {
+                            var s = apiScope.Name;
+                            var resLabel = apiScope.Resources.Count > 0 ? $" → [{string.Join(", ", apiScope.Resources)}]" : string.Empty;
+                            <MudCheckBox T="bool"
+                                         Value="@_selectedScopes.Contains(s)"
+                                         ValueChanged="@(v => ToggleScope(s, v))"
+                                         Label="@($"{s}{resLabel}")"
+                                         Dense="true" />
+                        }
+                    }
+                </MudStack>
             </MudStack>
         }
     </DialogContent>
@@ -89,7 +122,9 @@
 
     [Parameter] public bool IsEdit { get; set; }
     [Parameter] public OAuthClientViewModel ExistingClient { get; set; }
-    [Parameter] public List<string> AvailableScopes { get; set; } = [];
+    [Parameter] public List<OAuthScopeViewModel> AvailableScopes { get; set; } = [];
+
+    private static readonly string[] StandardScopes = ["openid", "profile", "email", "roles", "offline_access"];
 
     private SaveOAuthClientViewModel _model = new();
     private bool _grantAuthCode = true;
@@ -98,14 +133,15 @@
     private bool _allowIntrospection;
     private string _redirectUrisText = string.Empty;
     private string _postLogoutUrisText = string.Empty;
-    private string _scopesText = "openid, profile, email, offline_access";
+    private HashSet<string> _selectedScopes = new(StringComparer.OrdinalIgnoreCase) { "openid", "profile", "email", "offline_access" };
     private string _generatedSecret;
     private bool _saving;
 
-    private IEnumerable<string> AllSuggestedScopes =>
-        new[] { "openid", "profile", "email", "offline_access" }
-            .Concat(AvailableScopes ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+    private void ToggleScope(string scope, bool selected)
+    {
+        if (selected) _selectedScopes.Add(scope);
+        else _selectedScopes.Remove(scope);
+    }
 
     protected override void OnParametersSet()
     {
@@ -124,7 +160,7 @@
             _allowIntrospection = ExistingClient.AllowIntrospection;
             _redirectUrisText = string.Join(Environment.NewLine, ExistingClient.RedirectUris);
             _postLogoutUrisText = string.Join(Environment.NewLine, ExistingClient.PostLogoutRedirectUris);
-            _scopesText = string.Join(", ", ExistingClient.Scopes);
+            _selectedScopes = new HashSet<string>(ExistingClient.Scopes, StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -141,9 +177,8 @@
 
             _model.RedirectUris = SplitLines(_redirectUrisText);
             _model.PostLogoutRedirectUris = SplitLines(_postLogoutUrisText);
-            _model.Scopes = (_scopesText ?? string.Empty)
-                .Split([',', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            _model.Scopes = _selectedScopes
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             if (IsEdit)

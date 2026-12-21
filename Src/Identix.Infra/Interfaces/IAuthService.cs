@@ -24,6 +24,11 @@ public interface IAuthService
     Task<bool> RemoverUsuarioAsync(string id);
 
     /// <summary>
+    /// Atualiza os dados cadastrais (Nome) de um usuário existente.
+    /// </summary>
+    Task<bool> AtualizarUsuarioAsync(string id, UpdateUserViewModel model);
+
+    /// <summary>
     /// Lista todos os usuários e seus vínculos com sistemas.
     /// </summary>
     Task<IEnumerable<AuthUserViewModel>> ListarAuthUser();
