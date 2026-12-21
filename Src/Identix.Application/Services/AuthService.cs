@@ -135,25 +135,6 @@ public class AuthService : BaseService, IAuthService
             user = usuarioExistente;
         }
 
-        if (!EhSistemaAuthLocal(registerUser.System))
-        {
-            var usuarioRegistrado = await RegistraUsuario(user, registerUser);
-
-            if (usuarioRegistrado == null || !usuarioRegistrado.IsValid)
-            {
-                if (novoUsuarioCriado)
-                {
-                    _logger.LogWarning(
-                        "Executando rollback compensatório de usuário após falha na integração externa. UserId: {UserId}, System: {System}",
-                        user.Id,
-                        registerUser.System);
-                    await _authRepository.DeleteAsync(user);
-                }
-
-                return default;
-            }
-        }
-
         if (!await SalvaUserRoles(user, roleEntity))
         {
             if (novoUsuarioCriado)
@@ -385,52 +366,6 @@ public class AuthService : BaseService, IAuthService
             return RetornaErroProcessamento<bool>("Sistema não encontrado!");
 
         return RetornaErroProcessamento<bool>("Usuário não tem permissão nesse sistema!");
-    }
-
-    private async Task<IntegrationResponse> RegistraUsuario(ApplicationUser usuario, RegisterUserViewModel registerUser)
-    {
-        var usuarioRegistrado = new UsuarioRegistradoIntegrationEvent
-        {
-            Id = usuario.Id,
-            Nome = registerUser.Nome,
-            Email = usuario.Email ?? registerUser.Email
-        };
-
-        try
-        {
-            var usuarioResult =
-                await _messageBus.RequestAsync<UsuarioRegistradoIntegrationEvent, IntegrationResponse>(usuarioRegistrado);
-
-            if (!usuarioResult.IsValid)
-            {
-                foreach (var error in usuarioResult.Errors)
-                    _notificador.Handle(error);
-
-                return usuarioResult;
-            }
-
-            return usuarioResult;
-        }
-        catch (MessagingUnavailableException ex)
-        {
-            _logger.LogWarning(
-                "Não foi possível enviar evento de registro de usuário pois a mensageria está offline. UserId: {UserId}, System: {System}. Motivo: {Reason}",
-                usuario.Id,
-                registerUser.System,
-                ex.Message);
-            _notificador.Handle("O serviço de mensageria está offline no momento. Não é possível enviar mensagens.");
-            return IntegrationResponse.Failure("Serviço de mensageria offline");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                ex,
-                "Erro de integração via MessageBus ao registrar usuário. UserId: {UserId}, System: {System}",
-                usuario.Id,
-                registerUser.System);
-            _notificador.Handle("Erro ao cadastrar usuário no sistema");
-            return IntegrationResponse.Failure("Erro de integração");
-        }
     }
 
     private async Task<bool> CriaUserIdentity(ApplicationUser user, string password, RegisterUserViewModel registerUser)

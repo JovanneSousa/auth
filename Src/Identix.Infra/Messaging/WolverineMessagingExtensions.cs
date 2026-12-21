@@ -18,14 +18,12 @@ public static class WolverineMessagingExtensions
         this IHostBuilder host,
         IServiceCollection services,
         IConfiguration configuration,
-        Type emailEventType,
-        Type userRegisteredEventType)
+        Type emailEventType)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(emailEventType);
-        ArgumentNullException.ThrowIfNull(userRegisteredEventType);
 
         var section = configuration.GetSection(MessagingSettings.SectionName);
         var settings = section.Get<MessagingSettings>() ?? new MessagingSettings();
@@ -40,7 +38,7 @@ public static class WolverineMessagingExtensions
             return host;
         }
 
-        settings.Validate(emailEventType.Name, userRegisteredEventType.Name);
+        settings.Validate(emailEventType.Name);
 
         var rabbitUri = new Uri(settings.RabbitMq.Uri);
         var timeoutSeconds = settings.StartupConnectionTimeoutSeconds > 0
@@ -56,7 +54,6 @@ public static class WolverineMessagingExtensions
         }
 
         var emailRoute = settings.GetRequiredRoute(emailEventType.Name);
-        var userRoute = settings.GetRequiredRoute(userRegisteredEventType.Name);
 
         var availability = new MessagingAvailabilityState();
         services.AddSingleton(availability);
@@ -70,8 +67,6 @@ public static class WolverineMessagingExtensions
             {
                 json.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             });
-
-            opts.RegisterMessageType(typeof(IntegrationResponse));
 
             opts.Policies.OnAnyException()
                 .RetryWithCooldown(
@@ -90,23 +85,8 @@ public static class WolverineMessagingExtensions
                 ex.AutoDelete = false;
             });
 
-            rabbit.DeclareExchange(userRoute.Exchange, ex =>
-            {
-                ex.ExchangeType = ExchangeType.Topic;
-                ex.IsDurable = true;
-                ex.AutoDelete = false;
-            });
-
             opts.PublishMessage(emailEventType)
                 .ToRabbitRoutingKey(emailRoute.Exchange, emailRoute.RoutingKey, ex =>
-                {
-                    ex.ExchangeType = ExchangeType.Topic;
-                    ex.IsDurable = true;
-                    ex.AutoDelete = false;
-                });
-
-            opts.PublishMessage(userRegisteredEventType)
-                .ToRabbitRoutingKey(userRoute.Exchange, userRoute.RoutingKey, ex =>
                 {
                     ex.ExchangeType = ExchangeType.Topic;
                     ex.IsDurable = true;

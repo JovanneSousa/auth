@@ -3,6 +3,7 @@ using Identix.Domain.Entities;
 using Identix.Domain.Extensions;
 using Identix.Infra.Data;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using OpenIddict.Validation.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -16,17 +17,60 @@ public static class OpenIddictConfig
         string configuredIssuer)
     {
         var isDevelopment = builder.Environment.IsDevelopment();
+        var tokenSettings = builder.Configuration
+            .GetSection("AppTokenSettings")
+            .Get<AppTokenSettings>() ?? new AppTokenSettings();
 
         builder.Services.ConfigureApplicationCookie(options =>
         {
             options.LoginPath = "/Account/Login";
             options.LogoutPath = "/connect/endsession";
+            options.ExpireTimeSpan = TimeSpan.FromDays(Math.Max(1, tokenSettings.RefreshTokenExpiration));
+            options.SlidingExpiration = true;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.Cookie.SecurePolicy = isDevelopment
                 ? CookieSecurePolicy.SameAsRequest
                 : CookieSecurePolicy.Always;
         });
+
+        X509Certificate2? signingCert = null;
+        X509Certificate2? encryptionCert = null;
+
+        if (!isDevelopment)
+        {
+            var oauthSettings = builder.Configuration
+                .GetSection("OAuthSettings")
+                .Get<OAuthSettings>();
+
+            if (oauthSettings is null ||
+                string.IsNullOrWhiteSpace(oauthSettings.SigningCertificateBase64) ||
+                string.IsNullOrWhiteSpace(oauthSettings.EncryptionCertificateBase64))
+            {
+                throw new InvalidOperationException(
+                    "Certificados X.509 obrigatórios em produção não configurados em 'OAuthSettings' " +
+                    "(SigningCertificateBase64 e EncryptionCertificateBase64).");
+            }
+
+            signingCert = X509CertificateLoader.LoadPkcs12(
+                Convert.FromBase64String(oauthSettings.SigningCertificateBase64),
+                oauthSettings.SigningCertificatePassword,
+                X509KeyStorageFlags.EphemeralKeySet);
+
+            encryptionCert = X509CertificateLoader.LoadPkcs12(
+                Convert.FromBase64String(oauthSettings.EncryptionCertificateBase64),
+                oauthSettings.EncryptionCertificatePassword,
+                X509KeyStorageFlags.EphemeralKeySet);
+        }
+
+        var dataProtectionBuilder = builder.Services.AddDataProtection()
+            .SetApplicationName("Identix")
+            .PersistKeysToDbContext<ApplicationDbContext>();
+
+        if (!isDevelopment && encryptionCert is not null)
+        {
+            dataProtectionBuilder.ProtectKeysWithCertificate(encryptionCert);
+        }
 
         builder.Services.AddOpenIddict()
             .AddCore(options =>
@@ -51,10 +95,6 @@ public static class OpenIddictConfig
                 options.AllowRefreshTokenFlow();
                 options.AllowClientCredentialsFlow();
 
-                var tokenSettings = builder.Configuration
-                    .GetSection("AppTokenSettings")
-                    .Get<AppTokenSettings>() ?? new AppTokenSettings();
-
                 options.SetAccessTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.AccessTokenExpirationMinutes)))
                        .SetIdentityTokenLifetime(TimeSpan.FromMinutes(Math.Max(1, tokenSettings.IdentityTokenExpirationMinutes)))
                        .SetRefreshTokenLifetime(TimeSpan.FromDays(Math.Max(1, tokenSettings.RefreshTokenExpiration)));
@@ -78,31 +118,8 @@ public static class OpenIddictConfig
                 }
                 else
                 {
-                    var oauthSettings = builder.Configuration
-                        .GetSection("OAuthSettings")
-                        .Get<OAuthSettings>();
-
-                    if (oauthSettings is null ||
-                        string.IsNullOrWhiteSpace(oauthSettings.SigningCertificateBase64) ||
-                        string.IsNullOrWhiteSpace(oauthSettings.EncryptionCertificateBase64))
-                    {
-                        throw new InvalidOperationException(
-                            "Certificados X.509 obrigatórios em produção não configurados em 'OAuthSettings' " +
-                            "(SigningCertificateBase64 e EncryptionCertificateBase64).");
-                    }
-
-                    var signingCert = X509CertificateLoader.LoadPkcs12(
-                        Convert.FromBase64String(oauthSettings.SigningCertificateBase64),
-                        oauthSettings.SigningCertificatePassword,
-                        X509KeyStorageFlags.EphemeralKeySet);
-
-                    var encryptionCert = X509CertificateLoader.LoadPkcs12(
-                        Convert.FromBase64String(oauthSettings.EncryptionCertificateBase64),
-                        oauthSettings.EncryptionCertificatePassword,
-                        X509KeyStorageFlags.EphemeralKeySet);
-
-                    options.AddSigningCertificate(signingCert)
-                           .AddEncryptionCertificate(encryptionCert);
+                    options.AddSigningCertificate(signingCert!)
+                           .AddEncryptionCertificate(encryptionCert!);
                 }
 
                 var aspNetCoreBuilder = options.UseAspNetCore()

@@ -251,6 +251,29 @@
             color: var(--identix-text-secondary);
         }
 
+        .auth-checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: -0.15rem;
+        }
+
+        .auth-checkbox-row input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--identix-primary);
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .auth-checkbox-row label {
+            font-size: 0.8125rem;
+            font-weight: 500;
+            color: var(--identix-text-secondary);
+            cursor: pointer;
+            user-select: none;
+        }
+
         .auth-hint {
             font-size: 0.75rem;
             color: var(--identix-text-muted);
@@ -550,34 +573,6 @@
     </main>
     </div>
 
-    <script>
-        (function () {
-            document.querySelectorAll('[data-toggle-password]').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    var targetId = btn.getAttribute('data-toggle-password');
-                    var input = document.getElementById(targetId);
-                    if (!input) return;
-                    var showing = input.type === 'text';
-                    input.type = showing ? 'password' : 'text';
-                    var eyeOff = btn.querySelector('[data-eye-off]');
-                    var eyeOn = btn.querySelector('[data-eye-on]');
-                    if (eyeOff) eyeOff.style.display = showing ? '' : 'none';
-                    if (eyeOn) eyeOn.style.display = showing ? 'none' : '';
-                });
-            });
-
-            document.querySelectorAll('form[data-loading-form]').forEach(function (form) {
-                form.addEventListener('submit', function () {
-                    var btn = form.querySelector('button[type="submit"]');
-                    if (!btn) return;
-                    btn.disabled = true;
-                    btn.classList.add('is-loading');
-                    var label = btn.querySelector('[data-btn-label]');
-                    var loadingText = btn.getAttribute('data-loading-text');
-                    if (label && loadingText) label.textContent = loadingText;
-                });
-            });
-        })();
-    </script>
+    <script src="/js/account.js" defer></script>
 </body>
 </html>

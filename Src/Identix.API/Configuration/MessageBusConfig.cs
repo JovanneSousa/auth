@@ -10,8 +10,7 @@ public static class MessageBusConfig
         builder.Host.AddWolverineMessaging(
             builder.Services,
             builder.Configuration,
-            typeof(EmailIntegrationEvent),
-            typeof(UsuarioRegistradoIntegrationEvent));
+            typeof(EmailIntegrationEvent));
 
         return builder;
     }

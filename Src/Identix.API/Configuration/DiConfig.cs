@@ -30,6 +30,7 @@ public static class DiConfig
         builder.Services.AddScoped<ISystemService, SystemService>();
         builder.Services.AddScoped<OAuthManagementService>();
         builder.Services.AddScoped<IOAuthScopeSyncService>(sp => sp.GetRequiredService<OAuthManagementService>());
+        builder.Services.AddScoped<OidcReturnUrlContextResolver>();
 
         // Querys
         builder.Services.AddScoped<ISystemQueryService, SystemQueryService>();

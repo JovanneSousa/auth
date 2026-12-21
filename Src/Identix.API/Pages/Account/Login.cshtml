@@ -53,17 +53,25 @@
         </div>
     </div>
 
+    <div class="auth-checkbox-row">
+        <input id="rememberMe" name="RememberMe" type="checkbox" value="true" @(Model.RememberMe ? "checked" : null) />
+        <label for="rememberMe">Manter conectado</label>
+    </div>
+
     <button type="submit" class="auth-btn" data-loading-text="Entrando...">
         <span class="auth-spinner" aria-hidden="true"></span>
         <span data-btn-label>Entrar</span>
     </button>
 </form>
 
-<hr class="auth-divider" />
+@if (Model.CanSelfRegister)
+{
+    <hr class="auth-divider" />
 
-<div class="auth-footer">
-    Não tem uma conta?
-    <a class="auth-link" href="/Account/Register@(string.IsNullOrWhiteSpace(Model.ReturnUrl) ? "" : $"?returnUrl={Uri.EscapeDataString(Model.ReturnUrl)}")">
-        Criar conta
-    </a>
-</div>
+    <div class="auth-footer">
+        Não tem uma conta?
+        <a class="auth-link" href="/Account/Register@(string.IsNullOrWhiteSpace(Model.ReturnUrl) ? "" : $"?returnUrl={Uri.EscapeDataString(Model.ReturnUrl)}")">
+            Criar conta
+        </a>
+    </div>
+}
