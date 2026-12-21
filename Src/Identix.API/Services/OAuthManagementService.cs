@@ -18,6 +18,14 @@ public sealed class OAuthManagementService(
 {
     private const string ReservedClientId = "auth-client";
     private const string ReservedScopeName = "auth.api";
+    private static readonly HashSet<string> StandardOidcScopes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        Scopes.OpenId,
+        Scopes.Profile,
+        Scopes.Email,
+        Scopes.Roles,
+        Scopes.OfflineAccess
+    };
 
     // ── Sincronização SystemEntity ↔ OpenIddict Scope ────────────────────────
 
@@ -42,6 +50,87 @@ public sealed class OAuthManagementService(
             "Scope OAuth2 sincronizado automaticamente para o sistema. ScopeName: {ScopeName}, Resource: {Resource}",
             scopeName,
             normalizedResource);
+    }
+
+    public async Task RenameSystemScopeAsync(string oldSystemName, string newSystemName, CancellationToken ct = default)
+    {
+        var oldResource = NormalizeResource(oldSystemName);
+        var newResource = NormalizeResource(newSystemName);
+
+        if (string.IsNullOrWhiteSpace(oldResource) ||
+            string.IsNullOrWhiteSpace(newResource) ||
+            string.Equals(oldResource, "AUTH", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var oldScopeName = ToScopeName(oldResource);
+        var newScopeName = ToScopeName(newResource);
+
+        if (string.Equals(oldScopeName, newScopeName, StringComparison.OrdinalIgnoreCase))
+        {
+            await EnsureSystemScopeAsync(newSystemName, ct);
+            return;
+        }
+
+        // 1. Garante que o novo scope existe com o novo Resource
+        await EnsureSystemScopeAsync(newSystemName, ct);
+
+        // 2. Migra permissões scp:<oldScopeName> -> scp:<newScopeName> nos Clients OAuth2 afetados
+        var oldPermission = $"{Permissions.Prefixes.Scope}{oldScopeName}";
+        var newPermission = $"{Permissions.Prefixes.Scope}{newScopeName}";
+        var migratedClients = 0;
+
+        await foreach (var app in applicationManager.ListAsync(cancellationToken: ct))
+        {
+            var permissions = await applicationManager.GetPermissionsAsync(app, ct);
+            if (!permissions.Contains(oldPermission, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await applicationManager.PopulateAsync(descriptor, app, ct);
+
+            descriptor.Permissions.RemoveWhere(p => string.Equals(p, oldPermission, StringComparison.OrdinalIgnoreCase));
+            descriptor.Permissions.Add(newPermission);
+
+            await applicationManager.UpdateAsync(app, descriptor, ct);
+            migratedClients++;
+        }
+
+        // 3. Remove o scope antigo se existir e não for reservado
+        if (!string.Equals(oldScopeName, ReservedScopeName, StringComparison.OrdinalIgnoreCase))
+        {
+            var oldScope = await scopeManager.FindByNameAsync(oldScopeName, ct);
+            if (oldScope is not null)
+                await scopeManager.DeleteAsync(oldScope, ct);
+        }
+
+        logger.LogInformation(
+            "Scope OAuth2 renomeado com sucesso. OldScope: {OldScope}, NewScope: {NewScope}, NewResource: {NewResource}, MigratedClients: {MigratedClients}",
+            oldScopeName,
+            newScopeName,
+            newResource,
+            migratedClients);
+    }
+
+    public async Task<int> SyncAllSystemScopesAsync(IEnumerable<string> systemNames, CancellationToken ct = default)
+    {
+        var created = 0;
+        foreach (var rawName in systemNames.Where(n => !string.IsNullOrWhiteSpace(n)))
+        {
+            var normalizedResource = NormalizeResource(rawName);
+            var scopeName = ToScopeName(normalizedResource);
+            if (string.IsNullOrWhiteSpace(scopeName))
+                continue;
+
+            if (await scopeManager.FindByNameAsync(scopeName, ct) is not null)
+                continue;
+
+            await EnsureSystemScopeAsync(rawName, ct);
+            created++;
+        }
+
+        return created;
     }
 
     public async Task RemoveSystemScopeAsync(string systemName, CancellationToken ct = default)
@@ -98,6 +187,9 @@ public sealed class OAuthManagementService(
             return null;
         }
 
+        if (!await ValidateScopesExistAsync(model.Scopes, ct))
+            return null;
+
         var descriptor = BuildDescriptor(normalizedClientId, model);
         if (descriptor is null)
             return null;
@@ -133,6 +225,9 @@ public sealed class OAuthManagementService(
             notificador.Handle("Cliente OAuth2 não encontrado.");
             return false;
         }
+
+        if (!await ValidateScopesExistAsync(model.Scopes, ct))
+            return false;
 
         var descriptor = new OpenIddictApplicationDescriptor();
         await applicationManager.PopulateAsync(descriptor, app, ct);
@@ -260,6 +355,72 @@ public sealed class OAuthManagementService(
             "Scope OAuth2 criado. ScopeName: {ScopeName}, Resources: {Resources}",
             scopeName,
             string.Join(" ", descriptor.Resources));
+        return true;
+    }
+
+    public async Task<bool> AtualizarScopeAsync(string name, OAuthScopeViewModel model, CancellationToken ct = default)
+    {
+        var scopeName = name.Trim().ToLowerInvariant();
+        var scope = await scopeManager.FindByNameAsync(scopeName, ct);
+        if (scope is null)
+        {
+            notificador.Handle("Scope OAuth2 não encontrado.");
+            return false;
+        }
+
+        var descriptor = new OpenIddictScopeDescriptor();
+        await scopeManager.PopulateAsync(descriptor, scope, ct);
+
+        descriptor.DisplayName = string.IsNullOrWhiteSpace(model.DisplayName)
+            ? scopeName
+            : model.DisplayName.Trim();
+
+        descriptor.Resources.Clear();
+        foreach (var resource in model.Resources
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(NormalizeResource)
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            descriptor.Resources.Add(resource);
+        }
+
+        if (string.Equals(scopeName, ReservedScopeName, StringComparison.OrdinalIgnoreCase) &&
+            !descriptor.Resources.Contains("AUTH", StringComparer.OrdinalIgnoreCase))
+        {
+            descriptor.Resources.Add("AUTH");
+        }
+
+        await scopeManager.UpdateAsync(scope, descriptor, ct);
+        logger.LogInformation(
+            "Scope OAuth2 atualizado. ScopeName: {ScopeName}, Resources: {Resources}",
+            scopeName,
+            string.Join(" ", descriptor.Resources));
+        return true;
+    }
+
+    private async Task<bool> ValidateScopesExistAsync(IEnumerable<string> requestedScopes, CancellationToken ct)
+    {
+        var unknown = new List<string>();
+
+        foreach (var rawScope in requestedScopes
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim().ToLowerInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (StandardOidcScopes.Contains(rawScope))
+                continue;
+
+            if (await scopeManager.FindByNameAsync(rawScope, ct) is null)
+                unknown.Add(rawScope);
+        }
+
+        if (unknown.Count > 0)
+        {
+            notificador.Handle(
+                $"Scope(s) não cadastrado(s) na Identix: {string.Join(", ", unknown)}. Cadastre o scope antes de vinculá-lo ao cliente.");
+            return false;
+        }
+
         return true;
     }
 

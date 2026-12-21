@@ -17,7 +17,8 @@ namespace Identix.API.Controllers.V2;
 [Authorize]
 public sealed class OAuthClientsController(
     INotificador notificador,
-    OAuthManagementService oauthService) : ApiController(notificador)
+    OAuthManagementService oauthService,
+    ISystemService systemService) : ApiController(notificador)
 {
     [HttpGet("clients")]
     [ClaimsAuthorize("AUTH:LER")]
@@ -65,6 +66,20 @@ public sealed class OAuthClientsController(
     [ClaimsAuthorize("AUTH:ESCREVER")]
     public async Task<ActionResult<bool>> CriarScope(OAuthScopeViewModel model, CancellationToken ct) =>
         CustomResponse(await oauthService.CriarScopeAsync(model, ct));
+
+    [HttpPut("scopes/{name}")]
+    [ClaimsAuthorize("AUTH:ESCREVER")]
+    public async Task<ActionResult<bool>> AtualizarScope(string name, OAuthScopeViewModel model, CancellationToken ct) =>
+        CustomResponse(await oauthService.AtualizarScopeAsync(name, model, ct));
+
+    [HttpPost("scopes/sync-systems")]
+    [ClaimsAuthorize("AUTH:ESCREVER")]
+    public async Task<ActionResult<int>> SincronizarScopesSistemas(CancellationToken ct)
+    {
+        var sistemas = await systemService.ObterTodosSistemasAsync();
+        var syncedCount = await oauthService.SyncAllSystemScopesAsync(sistemas.Select(s => s.Name), ct);
+        return CustomResponse(syncedCount);
+    }
 
     [HttpDelete("scopes/{name}")]
     [ClaimsAuthorize("AUTH:EXCLUIR")]
