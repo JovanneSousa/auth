@@ -85,6 +85,14 @@ namespace Identix.API.Controllers
         public async Task<ActionResult<bool>> VincularUsuarioRole(string sistemaId, string userId, string roleId)
             => CustomResponse(await _systemService.VincularUsuarioRoleAsync(sistemaId, userId, roleId));
 
+        /// <summary>
+        /// Remove o vínculo de um usuário com um perfil (Role) do sistema.
+        /// </summary>
+        [HttpDelete("{sistemaId}/usuarios/{userId}/roles/{roleId}")]
+        [ClaimsAuthorize("AUTH:EXCLUIR")]
+        public async Task<ActionResult<bool>> DesvincularUsuarioRole(string sistemaId, string userId, string roleId)
+            => CustomResponse(await _systemService.DesvincularUsuarioRoleAsync(sistemaId, userId, roleId));
+
         // Roles
 
         /// <summary>
@@ -96,6 +104,14 @@ namespace Identix.API.Controllers
         [ClaimsAuthorize("AUTH:ESCREVER")]
         public async Task<ActionResult<bool>> AdicionarRole(ApplicationRoleViewModel role)
             => CustomResponse(await _systemService.AdicionaRole(role));
+
+        /// <summary>
+        /// Atualiza um perfil (Role) existente (Nome e AllowSelfRegistration).
+        /// </summary>
+        [HttpPut("roles/{roleId}")]
+        [ClaimsAuthorize("AUTH:ESCREVER")]
+        public async Task<ActionResult<bool>> AtualizarRole(string roleId, ApplicationRoleViewModel role)
+            => CustomResponse(await _systemService.AtualizarRoleAsync(roleId, role));
 
         /// <summary>
         /// Remove um perfil do sistema, validando se existem claims associadas.

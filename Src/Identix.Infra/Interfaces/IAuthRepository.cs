@@ -50,6 +50,11 @@ namespace Identix.Infra.Interfaces
         /// </summary>
         Task<IdentityResult> DeleteAsync(ApplicationUser usuario);
 
+        /// <summary>
+        /// Atualiza os dados cadastrais de um usuário.
+        /// </summary>
+        Task<IdentityResult> AtualizarUsuarioAsync(ApplicationUser usuario);
+
         //Claims
 
         /// <summary>
@@ -83,6 +88,11 @@ namespace Identix.Infra.Interfaces
         /// Remove um perfil (Role) da base de dados.
         /// </summary>
         Task<IdentityResult> RemoverRoleAsync(ApplicationRole role);
+
+        /// <summary>
+        /// Atualiza um perfil (Role) existente.
+        /// </summary>
+        Task<IdentityResult> AtualizarRoleAsync(ApplicationRole role);
 
         /// <summary>
         /// Retorna os nomes das Roles vinculadas a um determinado usuário.
@@ -133,6 +143,16 @@ namespace Identix.Infra.Interfaces
         /// Associa um usuário diretamente a uma Role pelo seu RoleId.
         /// </summary>
         Task<bool> SalvaUserRolePorIdAsync(string userId, string roleId);
+
+        /// <summary>
+        /// Remove o vínculo de um usuário com uma Role pelo seu RoleId.
+        /// </summary>
+        Task<bool> RemoverUserRolePorIdAsync(string userId, string roleId);
+
+        /// <summary>
+        /// Migra o prefixo das claims de permissão das roles de um sistema (ex.: ANTIGO:* -> NOVO:*).
+        /// </summary>
+        Task<int> RenomearPrefixoClaimsPorSistemaAsync(string systemId, string oldPrefix, string newPrefix);
 
         /// <summary>
         /// Verifica se um sistema existe na base de dados (por Id, Nome ou prefixo).
