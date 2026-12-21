@@ -12,18 +12,11 @@
 <MudStack Spacing="4">
     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
         <div>
-            <MudText Typo="Typo.h5" HtmlTag="h1">Aplicações OAuth 2.0 / OIDC</MudText>
+            <MudText Typo="Typo.h5" HtmlTag="h1">Aplicações & Scopes OAuth 2.0 / OIDC</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Gerencie clients públicos (PKCE) e confidenciais, Redirect URIs, Grant Types e Scopes.
+                Gerencie clients públicos (PKCE) e confidenciais, Redirect URIs, Grant Types, Scopes e Resources (Audiences).
             </MudText>
         </div>
-
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="AbrirCriarClienteAsync">
-            Nova Aplicação
-        </MudButton>
     </MudStack>
 
     @if (_loading)
@@ -32,72 +25,145 @@
     }
     else
     {
-        <MudTable Items="_clients" Hover="true" Outlined="true" Elevation="0" Dense="true">
-            <HeaderContent>
-                <MudTh>Client ID</MudTh>
-                <MudTh>Nome</MudTh>
-                <MudTh>Tipo</MudTh>
-                <MudTh>Grant Types</MudTh>
-                <MudTh>Scopes</MudTh>
-                <MudTh Style="text-align:right">Ações</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Client ID"><span class="auth-mono">@context.ClientId</span></MudTd>
-                <MudTd DataLabel="Nome">@context.DisplayName</MudTd>
-                <MudTd DataLabel="Tipo">
-                    <MudChip T="string" Size="Size.Small"
-                             Color="@(context.ClientType == "confidential" ? Color.Warning : Color.Info)"
-                             Variant="Variant.Outlined">
-                        @context.ClientType
-                    </MudChip>
-                </MudTd>
-                <MudTd DataLabel="Grant Types">
-                    @foreach (var grant in context.GrantTypes)
-                    {
-                        <MudChip T="string" Size="Size.Small" Class="mr-1 mb-1">@grant</MudChip>
-                    }
-                </MudTd>
-                <MudTd DataLabel="Scopes">
-                    @foreach (var scope in context.Scopes)
-                    {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" Class="mr-1 mb-1">@scope</MudChip>
-                    }
-                </MudTd>
-                <MudTd DataLabel="Ações" Style="text-align:right">
-                    <MudTooltip Text="Editar">
-                        <MudIconButton Icon="@Icons.Material.Outlined.Edit"
-                                       Size="Size.Small"
-                                       OnClick="() => AbrirEditarClienteAsync(context)" />
-                    </MudTooltip>
-                    @if (context.ClientType == "confidential")
-                    {
-                        <MudTooltip Text="Rotacionar ClientSecret">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Key"
-                                           Size="Size.Small"
-                                           Color="Color.Warning"
-                                           OnClick="() => RotacionarSecretAsync(context)" />
-                        </MudTooltip>
-                    }
-                    <MudTooltip Text="Excluir">
-                        <MudIconButton Icon="@Icons.Material.Outlined.Delete"
-                                       Size="Size.Small"
-                                       Color="Color.Error"
-                                       Disabled="@(context.ClientId == "auth-client")"
-                                       OnClick="() => ExcluirClienteAsync(context)" />
-                    </MudTooltip>
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText Color="Color.Secondary" Class="pa-4">Nenhuma aplicação OAuth2 cadastrada.</MudText>
-            </NoRecordsContent>
-        </MudTable>
+        <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" Color="Color.Primary">
+            <MudTabPanel Text="Aplicações (Clients)" Icon="@Icons.Material.Outlined.Apps">
+                <MudStack Spacing="3">
+                    <MudStack Row="true" Justify="Justify.FlexEnd">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="AbrirCriarClienteAsync">
+                            Nova Aplicação
+                        </MudButton>
+                    </MudStack>
+
+                    <MudTable Items="_clients" Hover="true" Outlined="true" Elevation="0" Dense="true">
+                        <HeaderContent>
+                            <MudTh>Client ID</MudTh>
+                            <MudTh>Nome</MudTh>
+                            <MudTh>Tipo</MudTh>
+                            <MudTh>Grant Types</MudTh>
+                            <MudTh>Scopes</MudTh>
+                            <MudTh Style="text-align:right">Ações</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Client ID"><span class="auth-mono">@context.ClientId</span></MudTd>
+                            <MudTd DataLabel="Nome">@context.DisplayName</MudTd>
+                            <MudTd DataLabel="Tipo">
+                                <MudChip T="string" Size="Size.Small"
+                                         Color="@(context.ClientType == "confidential" ? Color.Warning : Color.Info)"
+                                         Variant="Variant.Outlined">
+                                    @context.ClientType
+                                </MudChip>
+                            </MudTd>
+                            <MudTd DataLabel="Grant Types">
+                                @foreach (var grant in context.GrantTypes)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Class="mr-1 mb-1">@grant</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd DataLabel="Scopes">
+                                @foreach (var scope in context.Scopes)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" Class="mr-1 mb-1">@scope</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd DataLabel="Ações" Style="text-align:right">
+                                <MudTooltip Text="Editar">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                                   Size="Size.Small"
+                                                   OnClick="() => AbrirEditarClienteAsync(context)" />
+                                </MudTooltip>
+                                @if (context.ClientType == "confidential")
+                                {
+                                    <MudTooltip Text="Rotacionar ClientSecret">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Key"
+                                                       Size="Size.Small"
+                                                       Color="Color.Warning"
+                                                       OnClick="() => RotacionarSecretAsync(context)" />
+                                    </MudTooltip>
+                                }
+                                <MudTooltip Text="Excluir">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Delete"
+                                                   Size="Size.Small"
+                                                   Color="Color.Error"
+                                                   Disabled="@(context.ClientId == "auth-client")"
+                                                   OnClick="() => ExcluirClienteAsync(context)" />
+                                </MudTooltip>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Color="Color.Secondary" Class="pa-4">Nenhuma aplicação OAuth2 cadastrada.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudStack>
+            </MudTabPanel>
+
+            <MudTabPanel Text="@($"Scopes & Resources ({_scopes.Count})")" Icon="@Icons.Material.Outlined.Policy">
+                <MudStack Spacing="3">
+                    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="flex-wrap">
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Secondary"
+                                   StartIcon="@Icons.Material.Filled.Sync"
+                                   Disabled="@_syncingScopes"
+                                   OnClick="SincronizarScopesSistemasAsync">
+                            @(_syncingScopes ? "Sincronizando..." : "Sincronizar scopes dos sistemas")
+                        </MudButton>
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="AbrirCriarScopeAsync">
+                            Novo Scope
+                        </MudButton>
+                    </MudStack>
+
+                    <MudTable Items="_scopes" Hover="true" Outlined="true" Elevation="0" Dense="true">
+                        <HeaderContent>
+                            <MudTh>Scope</MudTh>
+                            <MudTh>Descrição</MudTh>
+                            <MudTh>Resources (Audience)</MudTh>
+                            <MudTh Style="text-align:right">Ações</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Scope"><span class="auth-mono">@context.Name</span></MudTd>
+                            <MudTd DataLabel="Descrição">@context.DisplayName</MudTd>
+                            <MudTd DataLabel="Resources">
+                                @foreach (var res in context.Resources)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" Class="mr-1 mb-1 auth-mono">@res</MudChip>
+                                }
+                            </MudTd>
+                            <MudTd DataLabel="Ações" Style="text-align:right">
+                                <MudTooltip Text="Editar Scope">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                                   Size="Size.Small"
+                                                   OnClick="() => AbrirEditarScopeAsync(context)" />
+                                </MudTooltip>
+                                <MudTooltip Text="Excluir Scope">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Delete"
+                                                   Size="Size.Small"
+                                                   Color="Color.Error"
+                                                   Disabled="@(context.Name == "auth.api")"
+                                                   OnClick="() => ExcluirScopeAsync(context)" />
+                                </MudTooltip>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Color="Color.Secondary" Class="pa-4">Nenhum scope de API cadastrado.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudStack>
+            </MudTabPanel>
+        </MudTabs>
     }
 </MudStack>
 
 @code {
     private bool _loading = true;
+    private bool _syncingScopes;
     private List<OAuthClientViewModel> _clients = [];
     private List<OAuthScopeViewModel> _scopes = [];
+    private List<string> _systemNames = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -118,6 +184,10 @@
             var scopesResp = await ApiService.GetAsync<List<OAuthScopeViewModel>>("api/v2/oauth/scopes");
             if (scopesResp.Success && scopesResp.Data is not null)
                 _scopes = scopesResp.Data;
+
+            var sistemasResp = await ApiService.GetAsync<List<SystemViewModel>>("api/sistema");
+            if (sistemasResp.Success && sistemasResp.Data is not null)
+                _systemNames = sistemasResp.Data.Select(s => s.Name.Trim().ToUpperInvariant()).Distinct().ToList();
         }
         finally
         {
@@ -129,7 +199,7 @@
     {
         var parameters = new DialogParameters<OAuthClientDialog>
         {
-            { x => x.AvailableScopes, _scopes.Select(s => s.Name).ToList() },
+            { x => x.AvailableScopes, _scopes },
             { x => x.IsEdit, false }
         };
 
@@ -143,7 +213,7 @@
     {
         var parameters = new DialogParameters<OAuthClientDialog>
         {
-            { x => x.AvailableScopes, _scopes.Select(s => s.Name).ToList() },
+            { x => x.AvailableScopes, _scopes },
             { x => x.IsEdit, true },
             { x => x.ExistingClient, client }
         };
@@ -152,6 +222,81 @@
         var result = await dialog.Result;
         if (!result.Canceled)
             await CarregarDadosAsync();
+    }
+
+    private async Task AbrirCriarScopeAsync()
+    {
+        var parameters = new DialogParameters<OAuthScopeDialog>
+        {
+            { x => x.IsEdit, false },
+            { x => x.SuggestedResources, _systemNames }
+        };
+
+        var dialog = await DialogService.ShowAsync<OAuthScopeDialog>("Novo Scope OAuth2", parameters);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+            await CarregarDadosAsync();
+    }
+
+    private async Task AbrirEditarScopeAsync(OAuthScopeViewModel scope)
+    {
+        var parameters = new DialogParameters<OAuthScopeDialog>
+        {
+            { x => x.IsEdit, true },
+            { x => x.ExistingScope, scope },
+            { x => x.SuggestedResources, _systemNames }
+        };
+
+        var dialog = await DialogService.ShowAsync<OAuthScopeDialog>($"Editar scope {scope.Name}", parameters);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+            await CarregarDadosAsync();
+    }
+
+    private async Task SincronizarScopesSistemasAsync()
+    {
+        _syncingScopes = true;
+        try
+        {
+            var resp = await ApiService.PostAsync<object, int>("api/v2/oauth/scopes/sync-systems", new { });
+            if (resp.Success)
+            {
+                var msg = resp.Data > 0
+                    ? $"{resp.Data} scope(s) criado(s) a partir dos sistemas cadastrados."
+                    : "Todos os sistemas já possuem scopes sincronizados.";
+                Snackbar.Add(msg, Severity.Success);
+                await CarregarDadosAsync();
+                return;
+            }
+
+            ExibirErros(resp.Errors);
+        }
+        finally
+        {
+            _syncingScopes = false;
+        }
+    }
+
+    private async Task ExcluirScopeAsync(OAuthScopeViewModel scope)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Excluir Scope",
+            $"Tem certeza que deseja excluir o scope '{scope.Name}'? Clientes que solicitarem este scope receberão erro invalid_scope.",
+            yesText: "Excluir",
+            cancelText: "Cancelar");
+
+        if (confirmed != true)
+            return;
+
+        var response = await ApiService.DeleteAsync($"api/v2/oauth/scopes/{Uri.EscapeDataString(scope.Name)}");
+        if (response.Success)
+        {
+            Snackbar.Add("Scope removido com sucesso!", Severity.Success);
+            await CarregarDadosAsync();
+            return;
+        }
+
+        ExibirErros(response.Errors);
     }
 
     private async Task RotacionarSecretAsync(OAuthClientViewModel client)
