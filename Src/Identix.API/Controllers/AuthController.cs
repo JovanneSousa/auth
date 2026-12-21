@@ -140,6 +140,15 @@ namespace Identix.API.Controllers
             => CustomResponse(await _authService.ObterUsuarioPorId(id));
 
         /// <summary>
+        /// Atualiza o nome de um usuário existente.
+        /// </summary>
+        [HttpPut("usuarios/{id}")]
+        [Authorize]
+        [ClaimsAuthorize("AUTH:ESCREVER")]
+        public async Task<ActionResult<bool>> AtualizarUsuario(string id, UpdateUserViewModel model)
+            => CustomResponse(await _authService.AtualizarUsuarioAsync(id, model));
+
+        /// <summary>
         /// [Legado v1 — Depreciado] Retorna um novo par de tokens (JWT + RefreshToken) com base em um refreshToken válido.
         /// Prefira POST /connect/token com grant_type=refresh_token.
         /// </summary>

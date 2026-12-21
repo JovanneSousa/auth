@@ -180,7 +180,10 @@
             FullWidth = true
         };
 
-        await DialogService.ShowAsync<DetailUserDialog>("Detalhes do Usuário", parameters, options);
+        var dialog = await DialogService.ShowAsync<DetailUserDialog>("Detalhes do Usuário", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+            await CarregarAsync();
     }
 
     private async Task NewItemAsync()

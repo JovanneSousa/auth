@@ -1,45 +1,113 @@
 ﻿@using MudBlazor
 
-@inject IDialogService DialogService;
-@inject HttpClient httpClient;
+@inject IDialogService DialogService
+@inject IApiService ApiService
+@inject ISnackbar Snackbar
 
 <MudDialog>
-    <DialogContent><MudStack Spacing="3">
-        <MudTextField @bind-Value="Model.Nome" Label="Nome" Variant="Variant.Outlined" Required="true" />
-        <MudTextField @bind-Value="Model.Email" Label="Email" Required="true" />
-        @* <MudTextField @bind-Value="Model.Password" Label="Senha" InputType="InputType.Password" />
-        <MudTextField @bind-Value="Model.ConfirmPassword" Label="Confirmar Senha" InputType="InputType.Password" /> *@
-        <MudTable Items="@Model.Systems">
-            <HeaderContent>
-                <MudTh>Sistema</MudTh>
-                <MudTh>Perfil</MudTh>
-            </HeaderContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudTextField @bind-Value="_nome"
+                          Label="Nome"
+                          Variant="Variant.Outlined"
+                          Required="true"
+                          RequiredError="O nome é obrigatório" />
 
-            <RowTemplate>
-                <MudTd>@context.Name</MudTd>
-                <MudTd>
-                    <MudSelect T="string"
-                               Value="@context.Permissoes.FirstOrDefault()?.Name"
-                               ValueChanged="@((string novoValor) => OnPerfilChanged(context, novoValor))"
-                               Dense="true"
-                               Margin="Margin.None"
-                               Variant="Variant.Text"
-                               Disabled="@(!context.Permissoes.Any())">
-                        @foreach (var perfil in context.Permissoes)
-                        {
-                            <MudSelectItem T="string" Value="@perfil.Name">
-                                @perfil.Name
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    </MudStack></DialogContent>
+            <MudTextField Value="@Model.Email"
+                          Label="E-mail"
+                          Variant="Variant.Outlined"
+                          ReadOnly="true"
+                          HelperText="O e-mail de login é imutável para preservar a integridade da identidade." />
+
+            <MudDivider />
+
+            <MudText Typo="Typo.subtitle2">Sistemas e Perfis vinculados</MudText>
+
+            @if (_loadingSystems)
+            {
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+            }
+            else if (Model.Systems.Any())
+            {
+                <MudTable Items="@Model.Systems" Dense="true" Outlined="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Sistema</MudTh>
+                        <MudTh>Perfis (Roles)</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Name</MudTd>
+                        <MudTd>
+                            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                                @foreach (var perfil in context.Permissoes)
+                                {
+                                    var sys = context;
+                                    var role = perfil;
+                                    <MudChip T="string"
+                                             Size="Size.Small"
+                                             Color="Color.Primary"
+                                             Variant="Variant.Outlined"
+                                             OnClose="() => DesvincularRoleAsync(sys, role)"
+                                             CloseIcon="@Icons.Material.Filled.Close">
+                                        @role.Name
+                                    </MudChip>
+                                }
+                            </MudStack>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            else
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Nenhum sistema vinculado a este usuário.
+                </MudText>
+            }
+
+            <MudText Typo="Typo.subtitle2" Class="mt-2">Adicionar vínculo</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+                <MudSelect T="string"
+                           Value="@_selectedSystemId"
+                           ValueChanged="OnSystemSelected"
+                           Label="Sistema"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Style="min-width:180px; flex:1">
+                    @foreach (var s in _allSystems)
+                    {
+                        <MudSelectItem T="string" Value="@s.Id">@s.Name</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudSelect T="string"
+                           @bind-Value="_selectedRoleId"
+                           Label="Perfil (Role)"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Disabled="@(RolesDoSistemaSelecionado.Count == 0)"
+                           Style="min-width:180px; flex:1">
+                    @foreach (var r in RolesDoSistemaSelecionado)
+                    {
+                        <MudSelectItem T="string" Value="@r.Id">@r.Name</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           Disabled="@(_binding || string.IsNullOrWhiteSpace(_selectedSystemId) || string.IsNullOrWhiteSpace(_selectedRoleId))"
+                           OnClick="VincularRoleAsync">
+                    Vincular
+                </MudButton>
+            </MudStack>
+        </MudStack>
+    </DialogContent>
 
     <DialogActions>
-        <MudButton Variant="Variant.Outlined" OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit">Salvar</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="Fechar" Disabled="@_saving">Fechar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SalvarNomeAsync" Disabled="@_saving">
+            @(_saving ? "Salvando..." : "Salvar nome")
+        </MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -50,19 +118,145 @@
     [Parameter]
     public AuthUserViewModel Model { get; set; }
 
-    private async Task Submit()
+    private string _nome = string.Empty;
+    private bool _saving;
+    private bool _binding;
+    private bool _loadingSystems = true;
+    private bool _hasChanges;
+    private List<SystemViewModel> _allSystems = [];
+    private string _selectedSystemId = string.Empty;
+    private string _selectedRoleId = string.Empty;
+
+    private List<ApplicationRoleViewModel> RolesDoSistemaSelecionado =>
+        _allSystems.FirstOrDefault(s => s.Id == _selectedSystemId)?.Permissoes ?? [];
+
+    protected override async Task OnInitializedAsync()
     {
-        //await SalvarUsuario(Model);
-        MudDialog.Close(DialogResult.Ok(Model));
+        _nome = Model?.Nome ?? string.Empty;
+        _loadingSystems = true;
+        try
+        {
+            var resp = await ApiService.GetAsync<List<SystemViewModel>>("api/sistema");
+            if (resp.Success && resp.Data is not null)
+                _allSystems = resp.Data;
+        }
+        finally
+        {
+            _loadingSystems = false;
+        }
     }
 
-    private void OnPerfilChanged(SystemViewModel sistema, string novoValor)
+    private void OnSystemSelected(string systemId)
     {
-        var perfilSelecionado = sistema.Permissoes.FirstOrDefault(p => p.Name == novoValor);
+        _selectedSystemId = systemId;
+        _selectedRoleId = string.Empty;
     }
 
-    private void Cancel()
+    private async Task SalvarNomeAsync()
     {
-        MudDialog.Cancel();
+        if (string.IsNullOrWhiteSpace(_nome) || _nome.Trim().Length < 2)
+        {
+            Snackbar.Add("O nome deve ter pelo menos 2 caracteres.", Severity.Warning);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var resp = await ApiService.PutAsync<UpdateUserViewModel, bool>(
+                $"api/auth/usuarios/{Uri.EscapeDataString(Model.Id)}",
+                new UpdateUserViewModel { Nome = _nome.Trim() });
+
+            if (!resp.Success)
+            {
+                ExibirErros(resp.Errors);
+                return;
+            }
+
+            Model.Nome = _nome.Trim();
+            _hasChanges = true;
+            Snackbar.Add("Usuário atualizado com sucesso!", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task VincularRoleAsync()
+    {
+        _binding = true;
+        try
+        {
+            var resp = await ApiService.PostAsync<object, bool>(
+                $"api/sistema/{_selectedSystemId}/usuarios/{Model.Id}/roles/{_selectedRoleId}",
+                new { });
+
+            if (!resp.Success)
+            {
+                ExibirErros(resp.Errors);
+                return;
+            }
+
+            Snackbar.Add("Perfil vinculado com sucesso!", Severity.Success);
+            _hasChanges = true;
+            _selectedRoleId = string.Empty;
+            await RecarregarUsuarioAsync();
+        }
+        finally
+        {
+            _binding = false;
+        }
+    }
+
+    private async Task DesvincularRoleAsync(SystemViewModel sistema, ApplicationRoleViewModel role)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Desvincular perfil",
+            $"Remover o perfil '{role.Name}' do sistema '{sistema.Name}' para este usuário?",
+            yesText: "Remover",
+            cancelText: "Cancelar");
+
+        if (confirmed != true)
+            return;
+
+        var resp = await ApiService.DeleteAsync(
+            $"api/sistema/{sistema.Id}/usuarios/{Model.Id}/roles/{role.Id}");
+
+        if (!resp.Success)
+        {
+            ExibirErros(resp.Errors);
+            return;
+        }
+
+        Snackbar.Add("Perfil desvinculado com sucesso!", Severity.Success);
+        _hasChanges = true;
+        await RecarregarUsuarioAsync();
+    }
+
+    private async Task RecarregarUsuarioAsync()
+    {
+        var details = await ApiService.GetAsync<AuthUserViewModel>($"api/auth/details-user/{Model.Id}");
+        if (details.Success && details.Data is not null)
+        {
+            Model.Nome = details.Data.Nome;
+            Model.Systems = details.Data.Systems;
+            StateHasChanged();
+        }
+    }
+
+    private void Fechar()
+    {
+        if (_hasChanges)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            MudDialog.Cancel();
+    }
+
+    private void ExibirErros(string[] errors)
+    {
+        foreach (var err in errors ?? ["Erro ao processar operação."])
+            Snackbar.Add(err, Severity.Error);
     }
 }
