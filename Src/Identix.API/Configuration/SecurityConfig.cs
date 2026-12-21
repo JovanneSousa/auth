@@ -144,7 +144,7 @@ public static class SecurityConfig
 
                 headers["Content-Security-Policy"] =
                     "default-src 'self'; " +
-                    "script-src 'self' 'unsafe-inline'; " +
+                    "script-src 'self'; " +
                     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
                     "font-src 'self' https://fonts.gstatic.com; " +
                     "img-src 'self' data:; " +
@@ -204,6 +204,7 @@ public static class SecurityConfig
         path.StartsWith("/_framework", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/_content", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/css", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/js", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/images", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith("/health", StringComparison.OrdinalIgnoreCase);

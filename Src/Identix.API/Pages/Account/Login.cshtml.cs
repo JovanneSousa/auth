@@ -47,6 +47,7 @@ public sealed class LoginModel(
         {
             "registered" => "Conta criada com sucesso! Entre com seu e-mail e senha para continuar.",
             "reset" => "Senha redefinida com sucesso! Entre com sua nova senha.",
+            "loggedout" => "Sessão encerrada com sucesso.",
             _ => null
         };
 

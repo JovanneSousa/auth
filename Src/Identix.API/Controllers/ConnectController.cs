@@ -73,8 +73,16 @@ public sealed class ConnectController(
         }
 
         var user = await userManager.GetUserAsync(authResult.Principal);
-        if (user is null)
+        if (user is null || !await signInManager.CanSignInAsync(user))
         {
+            if (user is not null)
+            {
+                logger.LogWarning(
+                    "Sessão SSO invalidada em /connect/authorize pois o usuário não pode mais autenticar. UserId: {UserId}",
+                    user.Id);
+                await signInManager.SignOutAsync();
+            }
+
             return Challenge(
                 authenticationSchemes: IdentityConstants.ApplicationScheme,
                 properties: new AuthenticationProperties
@@ -249,7 +257,25 @@ public sealed class ConnectController(
     [IgnoreAntiforgeryToken]
     public async Task<IActionResult> EndSession()
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.GetClaim(Claims.Subject);
+        var request = HttpContext.GetOpenIddictServerRequest();
+        var cookieAuth = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        var userId = cookieAuth.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                     ?? cookieAuth.Principal?.GetClaim(Claims.Subject)
+                     ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+                     ?? User.GetClaim(Claims.Subject);
+
+        // Proteção contra Logout CSRF: GET sem id_token_hint exige confirmação explícita via POST + AntiForgeryToken
+        if (HttpMethods.IsGet(Request.Method) &&
+            cookieAuth.Succeeded &&
+            string.IsNullOrWhiteSpace(request?.IdTokenHint))
+        {
+            logger.LogWarning(
+                "Requisição GET /connect/endsession sem id_token_hint redirecionada para confirmação explícita. UserId: {UserId}",
+                userId ?? "unknown");
+
+            return RedirectToPage("/Account/Logout");
+        }
+
         await signInManager.SignOutAsync();
 
         logger.LogInformation("Sessão OIDC encerrada (endsession). UserId: {UserId}", userId ?? "unknown");
