@@ -7,7 +7,7 @@
 
 <MudDialog>
     <DialogContent><MudStack Spacing="3">
-        <MudText Typo="Typo.h6">Criar novo perfil</MudText>
+        <MudText Typo="Typo.h6">@(IsEditing ? "Editar perfil" : "Criar novo perfil")</MudText>
 
         <MudTextField @bind-Value="Model.Name"
                       Label="Nome do perfil" Variant="Variant.Outlined" HelperText="Ex.: Administrador, Leitor" Required="true"
@@ -15,7 +15,14 @@
 
         <MudSwitch @bind-Value="Model.AllowSelfRegistration"
                    Label="Permitir auto-registro público"
+                   Disabled="@IsAuthSystem"
                    Color="Color.Primary" />
+        @if (IsAuthSystem)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                O sistema reservado AUTH não permite auto-registro público.
+            </MudText>
+        }
     </MudStack></DialogContent>
 
     <DialogActions>
@@ -34,6 +41,12 @@
     [Parameter]
     public ApplicationRoleViewModel? Model { get; set; }
 
+    [Parameter]
+    public bool IsEditing { get; set; }
+
+    private bool IsAuthSystem =>
+        string.Equals(Sistema?.Name?.Trim(), "AUTH", StringComparison.OrdinalIgnoreCase);
+
     protected override void OnParametersSet()
     {
         if (Model is null)
@@ -46,12 +59,23 @@
                 Claims = new()
             };
         }
-    }
 
+        if (IsAuthSystem)
+            Model.AllowSelfRegistration = false;
+    }
 
     private async Task Submit()
     {
-        await SalvarRole(Model);
+        if (Model is null || string.IsNullOrWhiteSpace(Model.Name))
+        {
+            Snackbar.Add("Informe o nome do perfil.", Severity.Warning);
+            return;
+        }
+
+        if (IsEditing)
+            await AtualizarRole(Model);
+        else
+            await SalvarRole(Model);
     }
 
     private void Cancel()
@@ -61,32 +85,47 @@
 
     private async Task SalvarRole(ApplicationRoleViewModel role, CancellationToken ct = default)
     {
-        var response = await _apiService.PostAsync<ApplicationRoleViewModel, bool>("/api/sistema/roles",role, ct);
+        var response = await _apiService.PostAsync<ApplicationRoleViewModel, bool>("/api/sistema/roles", role, ct);
 
         if (response.Success)
         {
             var novaRole = new ApplicationRoleViewModel
             {
                 Id = role.Id,
-                Name = role.Name,
+                Name = role.Name.Trim(),
                 SystemId = role.SystemId,
                 AllowSelfRegistration = role.AllowSelfRegistration,
                 Claims = new(),
             };
 
             Snackbar.Add("Role criada com sucesso!", Severity.Success);
-
             MudDialog.Close(DialogResult.Ok(novaRole));
-
             return;
         }
 
-        FechaDialogError(response.Errors);
+        MostrarErros(response.Errors);
     }
 
-    private void FechaDialogError(string[] errors)
+    private async Task AtualizarRole(ApplicationRoleViewModel role, CancellationToken ct = default)
     {
-        foreach (var error in errors)
+        var response = await _apiService.PutAsync<ApplicationRoleViewModel, bool>(
+            $"api/sistema/roles/{Uri.EscapeDataString(role.Id)}",
+            role,
+            ct);
+
+        if (response.Success)
+        {
+            Snackbar.Add("Perfil atualizado com sucesso!", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(role));
+            return;
+        }
+
+        MostrarErros(response.Errors);
+    }
+
+    private void MostrarErros(string[] errors)
+    {
+        foreach (var error in errors ?? ["Erro ao salvar perfil."])
             Snackbar.Add(error, Severity.Error);
     }
 }
